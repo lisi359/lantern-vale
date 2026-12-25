@@ -203,6 +203,13 @@ function drawSkyring(ctx, view, camera, state, time) {
   const ring = skyringPose(view, camera);
   const step = ring.sweep / BEACONS.length;
   ctx.lineCap = "round";
+  for (const mark of LANDMARKS) {
+    if (!nearSq(mark.x, mark.z, 3200 * 3200)) continue;
+    const p = camera.project(mark.x, 0, mark.z, view);
+    if (p && p.depth > 480) {
+      drawables.push({ depth: p.depth, draw: () => drawLandmark(ctx, view, camera, mark, time) });
+    }
+  }
   BEACONS.forEach((beacon, i) => {
     if (!state.lit[i]) return;
     const age = time - (state.litAt?.[i] ?? -Infinity);
@@ -808,6 +815,185 @@ function drawSceneryItem(ctx, item, p, time) {
     ctx.stroke();
   }
   ctx.restore();
+}
+
+
+// One giant landmark per town: the first thing a screenshot reads.
+// Houses top out near 175 units; landmarks stand 380-560 so a town
+// has a silhouette from anywhere on the road.
+const LANDMARKS = [
+  { type: "lighthouse", x: 90, z: 330 },        // Saltport
+  { type: "arch", x: 1020, z: 700 },            // Canyon Camp
+  { type: "waterwheel", x: -2160, z: 760 },     // Lakeside Huts
+  { type: "crystal", x: -1280, z: -420 },       // Crystal Dig
+  { type: "sundial", x: 140, z: -1500 },        // Dune Post
+  { type: "windmill", x: 2050, z: -620 },       // Windmill Farm
+];
+
+function drawLandmark(ctx, view, camera, mark, time) {
+  const base = camera.project(mark.x, 0, mark.z, view);
+  if (!base) return;
+  const u = Math.max(0.2, base.scale * 2.2); // screen px per world unit-ish
+  const shadow = (w) => {
+    ctx.fillStyle = "rgba(60,44,30,0.30)";
+    ctx.beginPath();
+    ctx.ellipse(base.x + 26 * u, base.y, w * u, w * 0.22 * u, 0, 0, Math.PI * 2);
+    ctx.fill();
+  };
+  if (mark.type === "lighthouse") {
+    shadow(95);
+    const h = 540 * u, w0 = 62 * u, w1 = 40 * u;
+    for (let i = 0; i < 6; i++) {
+      const t0 = i / 6, t1 = (i + 1) / 6;
+      const y0 = base.y - h * t0, y1 = base.y - h * t1;
+      const a = w0 + (w1 - w0) * t0, b = w0 + (w1 - w0) * t1;
+      ctx.fillStyle = i % 2 ? "#c65d3b" : "#f4ecd8";
+      ctx.beginPath();
+      ctx.moveTo(base.x - a, y0); ctx.lineTo(base.x + a, y0);
+      ctx.lineTo(base.x + b, y1); ctx.lineTo(base.x - b, y1);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "rgba(90,50,30,0.28)"; // shaded right face
+      ctx.beginPath();
+      ctx.moveTo(base.x + a * 0.25, y0); ctx.lineTo(base.x + a, y0);
+      ctx.lineTo(base.x + b, y1); ctx.lineTo(base.x + b * 0.25, y1);
+      ctx.closePath(); ctx.fill();
+    }
+    const topY = base.y - h;
+    ctx.fillStyle = "#33406e";
+    ctx.fillRect(base.x - 46 * u, topY - 14 * u, 92 * u, 16 * u); // gallery
+    ctx.fillStyle = "#ffe9a8";
+    ctx.fillRect(base.x - 30 * u, topY - 58 * u, 60 * u, 44 * u); // lamp room
+    ctx.fillStyle = "rgba(255,217,160,0.35)";
+    ctx.beginPath(); ctx.arc(base.x, topY - 36 * u, 74 * u, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#a8502f";
+    ctx.beginPath();
+    ctx.moveTo(base.x - 52 * u, topY - 58 * u);
+    ctx.lineTo(base.x, topY - 104 * u);
+    ctx.lineTo(base.x + 52 * u, topY - 58 * u);
+    ctx.closePath(); ctx.fill();
+    // Slow sweeping beam.
+    const ang = Math.sin(time * 0.35) * 0.55;
+    ctx.fillStyle = "rgba(255,233,168,0.20)";
+    ctx.beginPath();
+    ctx.moveTo(base.x, topY - 36 * u);
+    ctx.lineTo(base.x + Math.cos(ang) * 620 * u, topY - 36 * u + Math.sin(ang) * 220 * u - 60 * u);
+    ctx.lineTo(base.x + Math.cos(ang) * 620 * u, topY - 36 * u + Math.sin(ang) * 220 * u + 60 * u);
+    ctx.closePath(); ctx.fill();
+  } else if (mark.type === "arch") {
+    shadow(230);
+    const legW = 74 * u, span = 300 * u, h = 400 * u;
+    for (const side of [-1, 1]) {
+      const lx = base.x + side * span / 2;
+      for (let i = 0; i < 5; i++) {
+        const y0 = base.y - (h * i) / 5, y1 = base.y - (h * (i + 1)) / 5;
+        ctx.fillStyle = ["#b4713f", "#a86436", "#c07c46"][i % 3];
+        ctx.fillRect(lx - legW / 2, y1, legW, y0 - y1);
+        ctx.fillStyle = "rgba(80,44,22,0.30)";
+        ctx.fillRect(lx + legW * 0.12, y1, legW * 0.38, y0 - y1);
+      }
+    }
+    ctx.fillStyle = "#c07c46";
+    ctx.beginPath();
+    ctx.moveTo(base.x - span / 2 - legW / 2, base.y - h);
+    ctx.quadraticCurveTo(base.x, base.y - h - 130 * u, base.x + span / 2 + legW / 2, base.y - h);
+    ctx.lineTo(base.x + span / 2 - legW / 2, base.y - h + 26 * u);
+    ctx.quadraticCurveTo(base.x, base.y - h - 52 * u, base.x - span / 2 + legW / 2, base.y - h + 26 * u);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "rgba(80,44,22,0.22)";
+    ctx.fillRect(base.x - span / 2 - legW / 2, base.y - h - 8 * u, span + legW, 12 * u);
+  } else if (mark.type === "windmill" || mark.type === "waterwheel") {
+    shadow(110);
+    const h = 430 * u;
+    ctx.fillStyle = mark.type === "windmill" ? "#e8dcc0" : "#8a6844";
+    ctx.beginPath();
+    ctx.moveTo(base.x - 78 * u, base.y); ctx.lineTo(base.x + 78 * u, base.y);
+    ctx.lineTo(base.x + 44 * u, base.y - h); ctx.lineTo(base.x - 44 * u, base.y - h);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "rgba(90,60,34,0.28)";
+    ctx.beginPath();
+    ctx.moveTo(base.x + 18 * u, base.y); ctx.lineTo(base.x + 78 * u, base.y);
+    ctx.lineTo(base.x + 44 * u, base.y - h); ctx.lineTo(base.x + 12 * u, base.y - h);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#7d9b4a";
+    ctx.beginPath();
+    ctx.moveTo(base.x - 58 * u, base.y - h);
+    ctx.lineTo(base.x, base.y - h - 72 * u);
+    ctx.lineTo(base.x + 58 * u, base.y - h);
+    ctx.closePath(); ctx.fill();
+    const hubY = base.y - h + 26 * u, r = 190 * u;
+    const rot = time * (mark.type === "windmill" ? 0.5 : 0.35);
+    ctx.strokeStyle = "#6b4a2c";
+    ctx.lineWidth = Math.max(2, 9 * u);
+    for (let i = 0; i < 4; i++) {
+      const a = rot + (i * Math.PI) / 2;
+      ctx.beginPath();
+      ctx.moveTo(base.x, hubY);
+      ctx.lineTo(base.x + Math.cos(a) * r, hubY + Math.sin(a) * r);
+      ctx.stroke();
+      if (mark.type === "windmill") {
+        ctx.fillStyle = "rgba(244,236,216,0.92)";
+        const px = base.x + Math.cos(a) * r * 0.62, py = hubY + Math.sin(a) * r * 0.62;
+        const tx = -Math.sin(a) * 52 * u, ty = Math.cos(a) * 52 * u;
+        ctx.beginPath();
+        ctx.moveTo(px, py);
+        ctx.lineTo(base.x + Math.cos(a) * r, hubY + Math.sin(a) * r);
+        ctx.lineTo(base.x + Math.cos(a) * r + tx, hubY + Math.sin(a) * r + ty);
+        ctx.lineTo(px + tx, py + ty);
+        ctx.closePath(); ctx.fill();
+      }
+    }
+    if (mark.type === "waterwheel") {
+      ctx.strokeStyle = "#5d4028";
+      ctx.lineWidth = Math.max(2, 12 * u);
+      ctx.beginPath(); ctx.arc(base.x, hubY, r * 0.92, 0, Math.PI * 2); ctx.stroke();
+    }
+    ctx.fillStyle = "#ffd166";
+    ctx.beginPath(); ctx.arc(base.x, hubY, 17 * u, 0, Math.PI * 2); ctx.fill();
+  } else if (mark.type === "crystal") {
+    shadow(130);
+    const shards = [[0, 520, 66, "#c39bff"], [-95, 360, 48, "#a87fe8"], [100, 300, 42, "#d8c2ff"], [-160, 210, 34, "#b794f0"], [165, 190, 30, "#cdb0ff"]];
+    for (const [dx, hgt, wdt, col] of shards) {
+      const x = base.x + dx * u, h = hgt * u, w = wdt * u;
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.moveTo(x - w, base.y); ctx.lineTo(x - w * 0.4, base.y - h * 0.72);
+      ctx.lineTo(x, base.y - h); ctx.lineTo(x + w * 0.55, base.y - h * 0.6);
+      ctx.lineTo(x + w, base.y);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "rgba(255,255,255,0.38)";
+      ctx.beginPath();
+      ctx.moveTo(x - w * 0.4, base.y - h * 0.72); ctx.lineTo(x, base.y - h);
+      ctx.lineTo(x + w * 0.1, base.y); ctx.lineTo(x - w * 0.55, base.y);
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.fillStyle = "rgba(195,155,255,0.25)";
+    ctx.beginPath(); ctx.arc(base.x, base.y - 300 * u, 190 * u, 0, Math.PI * 2); ctx.fill();
+  } else if (mark.type === "sundial") {
+    shadow(170);
+    ctx.fillStyle = "#d8bd8e";
+    ctx.beginPath();
+    ctx.ellipse(base.x, base.y, 190 * u, 52 * u, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#a87f4a";
+    ctx.lineWidth = Math.max(2, 6 * u);
+    ctx.beginPath();
+    ctx.ellipse(base.x, base.y, 150 * u, 40 * u, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = "#b8863b";
+    ctx.beginPath();
+    ctx.moveTo(base.x - 26 * u, base.y);
+    ctx.lineTo(base.x + 10 * u, base.y - 430 * u);
+    ctx.lineTo(base.x + 66 * u, base.y);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "rgba(90,58,24,0.35)";
+    ctx.beginPath();
+    ctx.moveTo(base.x + 10 * u, base.y - 430 * u);
+    ctx.lineTo(base.x + 66 * u, base.y);
+    ctx.lineTo(base.x + 26 * u, base.y);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#ffd166";
+    ctx.beginPath(); ctx.arc(base.x + 10 * u, base.y - 430 * u, 20 * u, 0, Math.PI * 2); ctx.fill();
+  }
 }
 
 function drawHouse(ctx, view, camera, house) {
