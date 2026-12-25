@@ -76,6 +76,13 @@ function drawQuestCard(ctx, view, player, state) {
   const questLine = firstGoal && goalTarget
     ? `Parcel aboard → ${goalTarget.name}`
     : state.questText;
+  // Shrink to fit: long quest lines used to kiss the card edge.
+  let questSize = 13.5;
+  ctx.font = `${questSize}px Georgia, serif`;
+  while (ctx.measureText(questLine).width > 252 && questSize > 10.5) {
+    questSize -= 0.5;
+    ctx.font = `${questSize}px Georgia, serif`;
+  }
   ctx.fillText(questLine, 28, 60);
   ctx.font = "12.5px Georgia, serif";
   if (firstGoal) {

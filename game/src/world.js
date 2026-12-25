@@ -246,6 +246,9 @@ export const HOUSES = TOWNS.flatMap((town, i) => housesFor(town, i));
 // and no two props overlap: fences, haystacks and crop patches are wide,
 // so they keep a wider berth from everything else.
 const clearOfHousesAndRoad = RAW_SCENERY.filter((item) =>
+  // No cactus in or on the lake shore.
+  !(item.kind === "cactus" && Math.hypot(item.x + 1450, item.z - 1250) < 980)
+  &&
   HOUSES.every((h) => Math.hypot(h.x - item.x, h.z - item.z) > 128)
   && ROAD.slice(0, -1).every((a, i) => {
     const b = ROAD[i + 1], dx = b[0] - a[0], dz = b[1] - a[1];
