@@ -823,7 +823,8 @@ function drawSpeechBubble(ctx, cx, bottomY, text) {
   if (line) lines.push(line);
   const w = Math.min(maxW, Math.max(...lines.map((l) => ctx.measureText(l).width)) + 30);
   const h = lines.length * 20 + 18;
-  const x = Math.max(10, Math.min(cx - w / 2, ctx.canvas.width - w - 10));
+  const rightLimit = ctx.canvas.width > 760 ? ctx.canvas.width - w - 238 : ctx.canvas.width - w - 10; // clear of the minimap
+  const x = Math.max(10, Math.min(cx - w / 2, rightLimit));
   const y = bottomY - h;
   ctx.beginPath();
   ctx.roundRect(x, y, w, h, 13);

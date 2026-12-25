@@ -54,13 +54,13 @@ export function drawHud(ctx, view, player, state, camera, time) {
 }
 
 function drawQuestCard(ctx, view, player, state) {
-  panel(ctx, 22, 20, 478, 104);
+  panel(ctx, 22, 20, Math.min(430, view.w - 44), 104);
   ctx.textAlign = "left";
   ctx.fillStyle = "#ffd166";
   ctx.font = "700 30px Georgia, serif";
   ctx.fillText("✦ Skyring Courier", 42, 58);
   ctx.fillStyle = "#f4ecd8";
-  ctx.font = "18px Georgia, serif";
+  ctx.font = "17px Georgia, serif";
   ctx.fillText(state.questText, 42, 90);
   ctx.fillStyle = "rgba(244,236,216,0.75)";
   ctx.font = "15px Georgia, serif";
@@ -347,8 +347,8 @@ function drawVictory(ctx, view, state) {
 // Story dialogue: a card above the controls hint. E / tap DELIVER advances,
 // riding away fast dismisses it — story never locks the wheels.
 function drawDialogue(ctx, view, dialogue) {
-  const w = Math.min(680, view.w - 48);
-  const x = (view.w - w) / 2;
+  const w = Math.min(590, view.w - 48);
+  const x = view.w < 760 ? (view.w - w) / 2 : 22; // left card: courier stays visible centre-frame
   ctx.font = "20px Georgia, serif";
   const words = dialogue.lines[dialogue.index].split(" ");
   const lines = [];
