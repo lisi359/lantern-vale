@@ -524,7 +524,7 @@ function drawRoad(ctx, view, camera, player, time = 0) {
   // Route signposts: every few road points a wooden board names the
   // next landmark ahead with an arrow, so guidance lives in the world
   // instead of only in the HUD. Screen-space arrow flips with heading.
-  for (let i = 1; i < points.length - 4; i += 3) {
+  for (let i = 1; i < points.length - 4; i += 4) {
     const [ax, az] = points[i];
     if (Math.hypot(ax - player.x, az - player.z) > 1800 || zoneAt(ax, az) === "lake") continue;
     const [bx, bz] = points[i + 4];
@@ -536,8 +536,8 @@ function drawRoad(ctx, view, camera, player, time = 0) {
     const foot = camera.project(sx, 0, sz, view);
     const top = camera.project(sx, 78, sz, view);
     const next = camera.project(bx, 0, bz, view);
-    if (!foot || !top || foot.depth < 300) continue;
-    const sc = Math.max(0.55, Math.min(2.0, top.scale * 2.8));
+    if (!foot || !top || foot.depth < 650) continue;
+    const sc = Math.max(0.35, Math.min(1.0, top.scale * 1.35));
     const dir = next && next.x < top.x ? -1 : 1;
     shadow(ctx, foot, 15 * sc);
     ctx.fillStyle = "#5d4630";
@@ -559,8 +559,8 @@ function drawRoad(ctx, view, camera, player, time = 0) {
     if (Math.hypot(sx - player.x, sz - player.z) > 1700) continue;
     const foot = camera.project(sx, 0, sz, view);
     const top = camera.project(sx, 76, sz, view);
-    if (!foot || !top || foot.depth < 420) continue;
-    const sc = Math.max(0.35, Math.min(1.6, top.scale * 2.2));
+    if (!foot || !top || foot.depth < 650) continue;
+    const sc = Math.max(0.35, Math.min(1.0, top.scale * 1.35));
     shadow(ctx, foot, 16 * sc);
     ctx.fillStyle = "#5d4630";
     ctx.fillRect(top.x - 3 * sc, top.y, 6 * sc, foot.y - top.y);
