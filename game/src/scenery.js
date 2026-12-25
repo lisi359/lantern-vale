@@ -824,7 +824,7 @@ function drawSceneryItem(ctx, item, p, time) {
 const LANDMARKS = [
   { type: "lighthouse", x: 90, z: 330 },        // Saltport
   { type: "arch", x: 1020, z: 700 },            // Canyon Camp
-  { type: "waterwheel", x: -1980, z: 1180 },     // Lakeside Huts
+  { type: "waterwheel", x: -2420, z: 1320 },     // Lakeside Huts
   { type: "crystal", x: -1280, z: -420 },       // Crystal Dig
   { type: "sundial", x: 140, z: -1500 },        // Dune Post
   { type: "windmill", x: 2050, z: -620 },       // Windmill Farm
@@ -946,6 +946,17 @@ function drawLandmark(ctx, view, camera, mark, time) {
       ctx.strokeStyle = "#5d4028";
       ctx.lineWidth = Math.max(2, 12 * u);
       ctx.beginPath(); ctx.arc(base.x, hubY, r * 0.92, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(base.x, hubY, r * 0.62, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = "#8a6844";
+      for (let i = 0; i < 8; i++) {
+        const a = rot + (i * Math.PI) / 4;
+        const px = base.x + Math.cos(a) * r * 0.92, py = hubY + Math.sin(a) * r * 0.92;
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.rotate(a + Math.PI / 2);
+        ctx.fillRect(-34 * u, -10 * u, 68 * u, 20 * u);
+        ctx.restore();
+      }
     }
     ctx.fillStyle = "#ffd166";
     ctx.beginPath(); ctx.arc(base.x, hubY, 17 * u, 0, Math.PI * 2); ctx.fill();
