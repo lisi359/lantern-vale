@@ -60,6 +60,28 @@ export function drawSky(ctx, view, camera, state, time) {
   drawMountains(ctx, view, camera, 0.32, "#6d6a96", 0.11);
   drawMountains(ctx, view, camera, 0.55, "#57557e", 0.075);
   drawClouds(ctx, view, camera, time);
+  drawBirds(ctx, view, camera, time);
+  // Warm haze band where sky meets ground softens the horizon line.
+  const haze = ctx.createLinearGradient(0, view.horizon - view.h*0.09, 0, view.horizon + view.h*0.05);
+  haze.addColorStop(0, "rgba(255,214,160,0)");
+  haze.addColorStop(0.72, "rgba(255,214,160,0.34)");
+  haze.addColorStop(1, "rgba(255,226,180,0)");
+  ctx.fillStyle = haze;
+  ctx.fillRect(0, view.horizon - view.h*0.09, view.w, view.h*0.14);
+}
+
+function drawBirds(ctx, view, camera, time) {
+  ctx.strokeStyle = "rgba(38,42,72,0.72)";
+  ctx.lineWidth = 2; ctx.lineCap = "round";
+  for (let i = 0; i < 11; i++) {
+    const x = ((i*263 - camera.heading*560 + time*(14+i%3*5)) % (view.w+240) + view.w+240) % (view.w+240) - 120;
+    const y = view.horizon*0.34 + (i*47)%(view.horizon*0.34) + Math.sin(time*1.7+i)*4;
+    const w = 9 + (i%4)*2.4, flap = Math.sin(time*7+i*1.9)*w*0.42;
+    ctx.beginPath();
+    ctx.moveTo(x-w, y-flap); ctx.quadraticCurveTo(x-w*0.35, y+w*0.22, x, y);
+    ctx.quadraticCurveTo(x+w*0.35, y+w*0.22, x+w, y-flap);
+    ctx.stroke();
+  }
 }
 
 // The Skyring: a colossal tilted ring hanging over the north of the vale.
@@ -226,6 +248,17 @@ function drawRoad(ctx, view, camera, player) {
       x: p.x + (quad.corners[(i + 2) % 4].x - p.x) * 0.32,
       y: p.y + (quad.corners[(i + 2) % 4].y - p.y) * 0.32,
     })), "rgba(255,240,200,0.75)");
+  }
+  // Lantern posts of light along the road edges, pulsing toward the target.
+  for (let i = 0; i < points.length; i += 2) {
+    const [ax, az] = points[i];
+    if (Math.hypot(ax-player.x, az-player.z) > 1900) continue;
+    const p = camera.project(ax, 26, az, view);
+    if (!p) continue;
+    const r = Math.max(1.2, 7*p.scale);
+    const g = ctx.createRadialGradient(p.x,p.y,0,p.x,p.y,r*3.4);
+    g.addColorStop(0,"rgba(255,240,200,0.9)"); g.addColorStop(1,"rgba(255,214,140,0)");
+    ctx.fillStyle=g; ctx.beginPath(); ctx.arc(p.x,p.y,r*3.4,0,Math.PI*2); ctx.fill();
   }
 }
 
@@ -397,11 +430,26 @@ function drawHouse(ctx, view, camera, house) {
   polygon(ctx, [top[0], top[1], ridgeA], house.roofs);
   polygon(ctx, [top[1], top[2], ridgeB, ridgeA], house.roofs);
   polygon(ctx, [top[2], top[3], ridgeB], house.roofs);
-  if (house.lit && top[1].scale > 0.05) {
-    ctx.fillStyle = "#ffd98a";
-    const s = top[1].scale;
-    ctx.fillRect(top[1].x - 16 * s, top[1].y + 22 * s, 15 * s, 19 * s);
-    ctx.fillRect(top[2].x - 34 * s, top[2].y + 26 * s, 15 * s, 19 * s);
+  const hs = top[1].scale;
+  if (hs > 0.035) {
+    // Chimney with a lazy smoke curl, door, and warm window lanterns.
+    ctx.fillStyle = "#8a6a52";
+    ctx.fillRect(ridgeA.x + 18*hs, ridgeA.y - 30*hs, 13*hs, 34*hs);
+    ctx.fillStyle = "rgba(255,244,226,0.34)";
+    for (let i=0;i<3;i++){ ctx.beginPath(); ctx.arc(ridgeA.x+(24+i*9)*hs, ridgeA.y-(38+i*15)*hs, (7+i*4)*hs, 0, Math.PI*2); ctx.fill(); }
+    ctx.fillStyle = "#6b4a30";
+    ctx.fillRect(top[2].x - 58*hs, top[2].y + 38*hs, 20*hs, 44*hs);
+  }
+  if (house.lit && hs > 0.05) {
+    const s = hs;
+    for (const [wx,wy] of [[top[1].x-16*s, top[1].y+22*s],[top[2].x-34*s, top[2].y+26*s]]) {
+      const glow = ctx.createRadialGradient(wx+7*s, wy+9*s, 1, wx+7*s, wy+9*s, 44*s);
+      glow.addColorStop(0,"rgba(255,214,130,0.75)"); glow.addColorStop(1,"rgba(255,214,130,0)");
+      ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(wx+7*s, wy+9*s, 44*s, 0, Math.PI*2); ctx.fill();
+      ctx.fillStyle = "#ffe2a0"; ctx.fillRect(wx, wy, 15*s, 19*s);
+      ctx.fillStyle = "rgba(107,74,48,0.85)";
+      ctx.fillRect(wx+6*s, wy, 2.4*s, 19*s); ctx.fillRect(wx, wy+8*s, 15*s, 2.4*s);
+    }
   }
 }
 
@@ -454,6 +502,16 @@ function drawBeacon(ctx, view, camera, beacon, lit, isTarget, time) {
   ctx.arc(base.x, top.y, orbR * 2.6, 0, Math.PI * 2);
   ctx.fillStyle = orb;
   ctx.fill();
+  if (lit && s > 0.02) {
+    ctx.fillStyle = "rgba(255,238,180,0.9)";
+    for (let i=0;i<16;i++){
+      const a = time*0.9 + i*2.399, rr = (44+((i*37)%46))*s;
+      const px = base.x + Math.cos(a)*rr, py = top.y + 18*s + Math.sin(a*1.3)*34*s - ((time*22+i*29)%90)*s;
+      ctx.globalAlpha = 0.35 + ((i*13)%10)/16;
+      ctx.beginPath(); ctx.arc(px, py, Math.max(1, 3.2*s), 0, Math.PI*2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
   if (base.depth < 1900) {
     drawPlaceLabel(ctx, { x: base.x, y: top.y - 58 * s }, beacon.name, lit ? "#ffe9a8" : "#e8ecf4");
   }

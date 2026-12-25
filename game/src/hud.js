@@ -8,9 +8,12 @@ import { compassName } from "./projection.js";
 function panel(ctx, x, y, w, h, radius = 16) {
   ctx.beginPath();
   ctx.roundRect(x, y, w, h, radius);
-  ctx.fillStyle = "rgba(20,26,48,0.72)";
+  const grad = ctx.createLinearGradient(x, y, x, y+h);
+  grad.addColorStop(0, "rgba(34,42,76,0.82)");
+  grad.addColorStop(1, "rgba(16,20,42,0.78)");
+  ctx.fillStyle = grad;
   ctx.fill();
-  ctx.strokeStyle = "rgba(255,217,160,0.55)";
+  ctx.strokeStyle = "rgba(255,217,160,0.75)";
   ctx.lineWidth = 1.6;
   ctx.stroke();
 }
@@ -49,6 +52,7 @@ function drawStatusCard(ctx, view, player, state) {
   ctx.fillStyle = "#ffe9a8";
   ctx.font = "700 25px Georgia, serif";
   ctx.fillText(`◆ Beacons ${state.litCount} / 7`, x + 20, 56);
+  for (let i=0;i<7;i++){ ctx.beginPath(); ctx.arc(x+166+i*11, 48, 4, 0, Math.PI*2); ctx.fillStyle = state.lit[i] ? "#ffd166" : "rgba(244,236,216,0.28)"; ctx.fill(); }
   ctx.fillStyle = "#f4ecd8";
   ctx.font = "17px Georgia, serif";
   const mins = Math.floor(state.elapsed / 60);
