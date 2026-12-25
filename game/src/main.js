@@ -471,8 +471,10 @@ if ("ontouchstart" in window || navigator.maxTouchPoints > 0) {
 // the game exactly as it plays, NPCs included.
 function stageShot(shot) {
   if (shot === "1") {
-    Object.assign(player, { x: -855, z: -552, speed: 0, mode: "ride", carrying: true });
-    player.heading = 0.72;
+    Object.assign(player, { x: -1010, z: -700, speed: 0, mode: "ride", carrying: true });
+    // Poster framing: courier low-centre, town mid-frame, the Saltport
+    // lighthouse and the Skyring arc closing the top of the shot.
+    player.heading = bearingTo(player.x, player.z, 90, 330) - 0.16;
     state.litCount = 0;
     state.targetBeacon = 0;
     state.target = BEACONS[0];

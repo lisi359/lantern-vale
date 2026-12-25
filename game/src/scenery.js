@@ -543,8 +543,8 @@ function drawRoad(ctx, view, camera, player, time = 0) {
     const foot = camera.project(sx, 0, sz, view);
     const top = camera.project(sx, 78, sz, view);
     const next = camera.project(bx, 0, bz, view);
-    if (!foot || !top || foot.depth < 650) continue;
-    const sc = Math.max(0.35, Math.min(1.0, top.scale * 1.35));
+    if (!foot || !top || foot.depth < 520) continue;
+    const sc = Math.max(0.4, Math.min(1.3, top.scale * 1.7));
     const dir = next && next.x < top.x ? -1 : 1;
     shadow(ctx, foot, 15 * sc);
     ctx.fillStyle = "#5d4630";
@@ -566,8 +566,8 @@ function drawRoad(ctx, view, camera, player, time = 0) {
     if (Math.hypot(sx - player.x, sz - player.z) > 1700) continue;
     const foot = camera.project(sx, 0, sz, view);
     const top = camera.project(sx, 76, sz, view);
-    if (!foot || !top || foot.depth < 650) continue;
-    const sc = Math.max(0.35, Math.min(1.0, top.scale * 1.35));
+    if (!foot || !top || foot.depth < 520) continue;
+    const sc = Math.max(0.4, Math.min(1.3, top.scale * 1.7));
     shadow(ctx, foot, 16 * sc);
     ctx.fillStyle = "#5d4630";
     ctx.fillRect(top.x - 3 * sc, top.y, 6 * sc, foot.y - top.y);
@@ -751,6 +751,68 @@ function drawSceneryItem(ctx, item, p, time) {
       for (const [y, w] of [[-38, 34], [-66, 27], [-92, 19]]) {
         polygon(ctx, [{ x: 0, y: (y - 34) * ts }, { x: 0, y: y * ts }, { x: -w * ts, y: y * ts }], shade("#4d7c43", 0.18));
         polygon(ctx, [{ x: 0, y: (y - 34) * ts }, { x: w * ts, y: y * ts }, { x: 0, y: y * ts }], shade("#4d7c43", -0.3));
+      }
+    }
+  } else if (item.kind === "fence") {
+    // Split-rail fence run: posts and two rails, human height.
+    ctx.strokeStyle = "#7d5a38";
+    ctx.lineCap = "round";
+    for (const ry of [-34, -18]) {
+      ctx.lineWidth = Math.max(1.5, 6 * s);
+      ctx.beginPath();
+      ctx.moveTo(-62 * s, ry * s + 6 * s);
+      ctx.lineTo(62 * s, ry * s - 6 * s);
+      ctx.stroke();
+    }
+    ctx.fillStyle = "#6b4a2c";
+    for (const px of [-56, -19, 19, 56]) {
+      ctx.fillRect((px - 4) * s, -46 * s, 8 * s, 46 * s);
+      ctx.fillStyle = "#8a6844";
+      ctx.fillRect((px - 4) * s, -46 * s, 3 * s, 46 * s);
+      ctx.fillStyle = "#6b4a2c";
+    }
+  } else if (item.kind === "haystack") {
+    // Golden haystack with a shaded side and loose straw strokes.
+    ctx.beginPath();
+    ctx.moveTo(-44 * s, 0);
+    ctx.quadraticCurveTo(-40 * s, -58 * s, 0, -66 * s);
+    ctx.quadraticCurveTo(40 * s, -58 * s, 44 * s, 0);
+    ctx.closePath();
+    ctx.fillStyle = "#dcb45e";
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(6 * s, -64 * s);
+    ctx.quadraticCurveTo(40 * s, -56 * s, 44 * s, 0);
+    ctx.lineTo(14 * s, 0);
+    ctx.closePath();
+    ctx.fillStyle = "rgba(150,104,34,0.45)";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(170,124,44,0.8)";
+    ctx.lineWidth = Math.max(1, 2.6 * s);
+    for (let i = -2; i <= 2; i++) {
+      ctx.beginPath();
+      ctx.moveTo(i * 13 * s, -58 * s);
+      ctx.quadraticCurveTo(i * 16 * s, -28 * s, i * 18 * s, -4 * s);
+      ctx.stroke();
+    }
+  } else if (item.kind === "crop") {
+    // Crop rows: green-gold tufts in a tilled patch.
+    ctx.fillStyle = "rgba(122,90,52,0.55)";
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 66 * s, 15 * s, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#8fae4e";
+    ctx.lineCap = "round";
+    ctx.lineWidth = Math.max(1.2, 4 * s);
+    for (let r = 0; r < 3; r++) {
+      for (let i = -3; i <= 3; i++) {
+        const x = (i * 17 + r * 6) * s, y = (r * 6 - 8) * s;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.quadraticCurveTo(x - 4 * s, y - 20 * s, x - 8 * s, y - 30 * s);
+        ctx.moveTo(x, y);
+        ctx.quadraticCurveTo(x + 2 * s, y - 22 * s, x + 6 * s, y - 32 * s);
+        ctx.stroke();
       }
     }
   } else if (item.kind === "cactus") {

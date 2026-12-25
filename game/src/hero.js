@@ -328,9 +328,52 @@ function drawRider(ctx, time, flutter, speedShare) {
     ctx.stroke();
   }
 
-  // Goggles strap.
+  // Three-quarter face: cheek light, ear, nose hint and the side of
+  // the goggles, so the courier reads as a person, not a helmet back.
+  ctx.beginPath();
+  ctx.arc(17, -148, 13, 0, Math.PI * 2);
+  ctx.fillStyle = "rgba(255,214,178,0.85)";
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(-27, -152, 7, 0, Math.PI * 2);
+  ctx.fillStyle = "#d99a6e";
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(29, -150, 5, 0, Math.PI * 2);
+  ctx.fillStyle = "#d99a6e";
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(20, -156, 3.2, 0, Math.PI * 2);
+  ctx.fillStyle = "#3a2a22";
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(15, -138, 6, 0.15 * Math.PI, 0.75 * Math.PI);
+  ctx.strokeStyle = "rgba(140,80,50,0.8)";
+  ctx.lineWidth = 2.6;
+  ctx.stroke();
+  // Hair bun at the back of the head.
+  ctx.beginPath();
+  ctx.arc(-24, -178, 11, 0, Math.PI * 2);
+  ctx.fillStyle = "#3a2a22";
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(-27, -182, 4, 0, Math.PI * 2);
+  ctx.fillStyle = "rgba(255,217,160,0.7)";
+  ctx.fill();
+  // Goggles strap and the amber lens catching the light on the side.
   ctx.fillStyle = "#6d4a2f";
   ctx.fillRect(-31, -168, 62, 9);
+  ctx.beginPath();
+  ctx.ellipse(24, -163, 11, 8, -0.15, 0, Math.PI * 2);
+  ctx.fillStyle = "#f2a541";
+  ctx.fill();
+  ctx.strokeStyle = "#6d4a2f";
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.ellipse(20, -166, 4, 2.6, -0.4, 0, Math.PI * 2);
+  ctx.fillStyle = "rgba(255,255,255,0.85)";
+  ctx.fill();
 }
 
 function drawWalkingCourier(ctx, player, time) {
