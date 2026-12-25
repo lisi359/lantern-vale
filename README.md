@@ -20,8 +20,10 @@ You are the courier of the vale: pick up a parcel in a town, choose your own rou
 ## Controls
 - **W / S** — ride / brake · **A / D** — steer
 - **Shift** — boost · **Space** — glide (at speed)
-- **F** — walk / ride · **E** — pick up / deliver · **M** — map
-- No installs, no network: serve `game/` statically and open it in desktop Chrome.
+- **F** — walk / ride · **E** — pick up / deliver · **M** — map · **P** — pause · **R** — restart
+- **Touch** — on-screen steer / ride / boost / glide / deliver / map buttons on phones and tablets
+- Any dark beacon accepts a parcel: the marker suggests a route, the vale never forces one
+- No installs, no network: serve `game/` statically and open it in any modern browser.
 
 ## Source layout
 `game/src/world.js` places and data · `projection.js` chase camera ·
