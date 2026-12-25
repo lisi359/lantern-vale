@@ -528,6 +528,25 @@ function drawRoad(ctx, view, camera, player, time = 0) {
       { x: p.x + r * 0.5, y: p.y - r * 1.35 }, { x: p.x - r * 0.5, y: p.y - r * 1.35 }], shade("#5d4630", 0.1));
   }
 
+}
+
+// ---- Solid things: scenery, houses, beacon towers, shards ----
+// All of them are collected, sorted far-to-near and painted in one pass so
+// a crystal can stand in front of a house and a house in front of a tower.
+
+
+// Signposts paint in the world-object pass, over houses: in the ground
+// pass the boards were half-buried behind roofs and unreadable in shots.
+function drawSignposts(ctx, view, camera, player) {
+  const points = [];
+  for (let i = 0; i < ROAD.length - 1; i++) {
+    const [ax, az] = ROAD[i];
+    const [bx, bz] = ROAD[i + 1];
+    const steps = Math.max(2, Math.round(Math.hypot(bx - ax, bz - az) / 130));
+    for (let k = 0; k < steps; k++) {
+      points.push([ax + ((bx - ax) * k) / steps, az + ((bz - az) * k) / steps]);
+    }
+  }
   // Route signposts: every few road points a wooden board names the
   // next landmark ahead with an arrow, so guidance lives in the world
   // instead of only in the HUD. Screen-space arrow flips with heading.
@@ -582,10 +601,6 @@ function drawRoad(ctx, view, camera, player, time = 0) {
     ctx.fillText(town.name, top.x, top.y - 2 * sc);
   }
 }
-
-// ---- Solid things: scenery, houses, beacon towers, shards ----
-// All of them are collected, sorted far-to-near and painted in one pass so
-// a crystal can stand in front of a house and a house in front of a tower.
 
 export function drawWorldObjects(ctx, view, camera, player, state, time) {
   const drawables = [];
@@ -669,6 +684,7 @@ export function drawWorldObjects(ctx, view, camera, player, state, time) {
     item.draw();
   }
   ctx.globalAlpha = 1;
+  drawSignposts(ctx, view, camera, player);
   // Speaker name/bubble as an overlay: depth-sorted with the houses, a
   // bubble behind a roofline vanished exactly when it mattered.
   if (speaker) {
