@@ -32,8 +32,17 @@ const smooth01 = (v) => { const t = clamp01(v); return t * t * (3 - 2 * t); };
 const HEX_RGB = new Map();
 function rgb(hex) {
   let c = HEX_RGB.get(hex);
-  if (!c) { c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)); HEX_RGB.set(hex, c); }
+  if (!c) {
+    c = hex.startsWith("rgb")
+      ? hex.match(/\d+/g).slice(0, 3).map(Number)
+      : [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+    HEX_RGB.set(hex, c);
+  }
   return c;
+}
+function rgbaOf(color, alpha) {
+  const [r, g, b] = rgb(color);
+  return `rgba(${r},${g},${b},${alpha})`;
 }
 function mixHex(a, b, t) {
   const A = rgb(a), B = rgb(b);
@@ -101,17 +110,28 @@ export function drawSky(ctx, view, camera, state, time) {
   ctx.fill();
 
   drawSkyring(ctx, view, camera, state, time);
-  drawMountains(ctx, view, camera, 0.32, "#6d6a96", 0.11);
-  drawMountains(ctx, view, camera, 0.55, "#57557e", 0.075);
+  // Three receding layers, each paler and lower than the last, so the
+  // eye walks sky -> far peaks -> near ridge -> low foggy hills -> plain
+  // instead of hitting one straight cut where mountains meet sand.
+  // Colours warm with dawn along with everything else.
+  drawMountains(ctx, view, camera, 0.32,
+    mixHex("#7d7aa6", "#93a7c9", dawn), 0.11, 0.55);
+  drawMountains(ctx, view, camera, 0.55,
+    mixHex("#5d5a84", "#6d7ea6", dawn), 0.075, 0.72);
+  drawMountains(ctx, view, camera, 0.8,
+    mixHex("#8a7d78", "#c2a37e", dawn), 0.034, 0.38);
   drawClouds(ctx, view, camera, time);
   drawBirds(ctx, view, camera, time);
-  // Warm haze band where sky meets ground softens the horizon line.
-  const haze = ctx.createLinearGradient(0, view.horizon - view.h*0.09, 0, view.horizon + view.h*0.05);
-  haze.addColorStop(0, "rgba(255,214,160,0)");
-  haze.addColorStop(0.72, `rgba(255,214,160,${lerp(0.20, 0.42, dawn).toFixed(3)})`);
-  haze.addColorStop(1, "rgba(255,226,180,0)");
+  // Fog band straddling the horizon: transparent above, densest right
+  // at the mountain feet, melting into the plain below. Its colour is
+  // the dawn sky's own horizon tone, so ground and sky share one air.
+  const fog = mixHex("#c7a58e", "#ffdfae", dawn);
+  const haze = ctx.createLinearGradient(0, view.horizon - view.h * 0.17, 0, view.horizon + view.h * 0.11);
+  haze.addColorStop(0, rgbaOf(fog, 0));
+  haze.addColorStop(0.62, rgbaOf(fog, lerp(0.34, 0.52, dawn).toFixed(3)));
+  haze.addColorStop(1, rgbaOf(fog, 0));
   ctx.fillStyle = haze;
-  ctx.fillRect(0, view.horizon - view.h*0.09, view.w, view.h*0.14);
+  ctx.fillRect(0, view.horizon - view.h * 0.17, view.w, view.h * 0.28);
 }
 
 function drawBirds(ctx, view, camera, time) {
@@ -196,7 +216,7 @@ function drawSkyring(ctx, view, camera, state, time) {
   ctx.restore();
 }
 
-function drawMountains(ctx, view, camera, parallax, color, heightShare) {
+function drawMountains(ctx, view, camera, parallax, color, heightShare, alpha = 0.82) {
   ctx.beginPath();
   ctx.moveTo(0, view.horizon + 2);
   const steps = 26;
@@ -210,7 +230,7 @@ function drawMountains(ctx, view, camera, parallax, color, heightShare) {
   ctx.lineTo(view.w, view.horizon + 2);
   ctx.closePath();
   ctx.fillStyle = color;
-  ctx.globalAlpha = 0.82;
+  ctx.globalAlpha = alpha;
   ctx.fill();
   ctx.globalAlpha = 1;
 }
@@ -233,7 +253,11 @@ export function drawGround(ctx, view, camera, player, state) {
   const radius = 3700;
   const base = ctx.createLinearGradient(0, view.horizon, 0, view.h);
   const warm = smooth01(dawnOf(state));
-  base.addColorStop(0, mixHex("#b3a894", "#e6cf9f", warm));
+  const fog = mixHex("#c7a58e", "#ffdfae", warm);
+  // The far plain starts life already half fog, so there is no tonal
+  // step at the horizon for the eye to catch on.
+  base.addColorStop(0, mixHex(mixHex("#b3a894", "#e6cf9f", warm), fog, 0.75));
+  base.addColorStop(0.35, mixHex("#a2937c", "#d9bd8a", warm));
   base.addColorStop(1, mixHex("#8f8272", "#c9a86f", warm));
   ctx.fillStyle = base;
   ctx.fillRect(0, view.horizon, view.w, view.h - view.horizon);
@@ -241,11 +265,12 @@ export function drawGround(ctx, view, camera, player, state) {
   for (let i = 0; i < 11; i++) {
     const mx = ((i * 197 - camera.heading * 520) % (view.w + 320) + view.w + 320) % (view.w + 320) - 160;
     const mw = 90 + (i % 4) * 55;
-    const mh = 16 + (i % 3) * 11;
+    const mh = 10 + ((i * 37) % 23);
+    // Mesas sit IN the fog: low alpha, fog-warmed, feet below the line.
     polygon(ctx, [
-      { x: mx - mw / 2, y: view.horizon + 3 }, { x: mx - mw * 0.32, y: view.horizon - mh },
-      { x: mx + mw * 0.34, y: view.horizon - mh }, { x: mx + mw / 2, y: view.horizon + 3 },
-    ], i % 2 ? "rgba(168,110,70,0.75)" : "rgba(150,96,62,0.7)");
+      { x: mx - mw / 2, y: view.horizon + 9 }, { x: mx - mw * 0.32, y: view.horizon - mh },
+      { x: mx + mw * 0.34, y: view.horizon - mh }, { x: mx + mw / 2, y: view.horizon + 9 },
+    ], rgbaOf(mixHex(i % 2 ? "#a86e46" : "#96603e", fog, 0.58), 0.27));
   }
 
   const cells = [];
@@ -272,7 +297,12 @@ export function drawGround(ctx, view, camera, player, state) {
   cells.sort((a, b) => b.depth - a.depth);
   for (const item of cells) {
     const palette = groundPalettes(warm)[item.zone];
-    polygon(ctx, item.corners, palette[Math.floor(item.tone * 3) % 3]);
+    // Aerial perspective: far cells dissolve toward the fog colour, so
+    // the checkerboard plain never ends in a hard distant edge.
+    const fogT = smooth01((item.depth - 900) / 3200) * 0.62;
+    polygon(ctx, item.corners,
+      fogT > 0.01 ? mixHex(palette[Math.floor(item.tone * 3) % 3], fog, fogT)
+        : palette[Math.floor(item.tone * 3) % 3]);
     if (item.zone === "lake" && item.tone > 0.66) {
       // Sparse faint glints, not a tiled grid over the whole lake.
       ctx.strokeStyle = "rgba(255,255,255,0.16)";
@@ -287,7 +317,7 @@ export function drawGround(ctx, view, camera, player, state) {
   // parallaxing with heading, so the far plain has a middle layer.
   for (let i = 0; i < 54; i++) {
     const sx = ((i * 331 - camera.heading * 900) % (view.w + 240) + view.w + 240) % (view.w + 240) - 120;
-    const sy = view.horizon + 8 + ((i * 37) % 46);
+    const sy = view.horizon + 6 + ((i * 37) % 88);
     const ss = 0.3 + (sy - view.horizon) / 60;
     ctx.fillStyle = `rgba(96,104,84,${0.1 + ss * 0.16})`;
     if (i % 3 === 0) {
@@ -303,13 +333,15 @@ export function drawGround(ctx, view, camera, player, state) {
   }
   drawRoad(ctx, view, camera, player);
   drawGroundDetail(ctx, view, camera, player);
-  // Warm haze pooling under the horizon so the far plain melts into the
-  // sky instead of ending in a hard empty sand band.
-  const pool = ctx.createLinearGradient(0, view.horizon, 0, view.horizon + view.h * 0.2);
-  pool.addColorStop(0, `rgba(255,222,175,${lerp(0.2, 0.34, warm).toFixed(3)})`);
-  pool.addColorStop(1, "rgba(255,222,175,0)");
+  // Fog pooling across the horizon, over mountain feet and far plain
+  // alike: densest at the line itself, gone a quarter-screen below it.
+  const pool = ctx.createLinearGradient(0, view.horizon - view.h * 0.07, 0, view.horizon + view.h * 0.27);
+  pool.addColorStop(0, rgbaOf(fog, 0));
+  pool.addColorStop(0.21, rgbaOf(fog, lerp(0.46, 0.60, warm).toFixed(3)));
+  pool.addColorStop(0.55, rgbaOf(fog, lerp(0.16, 0.24, warm).toFixed(3)));
+  pool.addColorStop(1, rgbaOf(fog, 0));
   ctx.fillStyle = pool;
-  ctx.fillRect(0, view.horizon, view.w, view.h * 0.2);
+  ctx.fillRect(0, view.horizon - view.h * 0.07, view.w, view.h * 0.34);
 }
 
 // Foreground texture: deterministic tufts, pebbles, flower dots and worn

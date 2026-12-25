@@ -24,7 +24,7 @@ resize();
 // the courier instead of filling the first screen, facing the town and
 // its beacon with Old Tam in frame. Mira's parcel is already aboard.
 const player = {
-  x: -740, z: -465, heading: 0.74, speed: 0, lean: 0,
+  x: -855, z: -552, heading: 0.72, speed: 0, lean: 0,
   altitude: 0, climb: 0, energy: 100, boosting: false,
   mode: "ride", carrying: true,
 };
@@ -471,8 +471,8 @@ if ("ontouchstart" in window || navigator.maxTouchPoints > 0) {
 // the game exactly as it plays, NPCs included.
 function stageShot(shot) {
   if (shot === "1") {
-    Object.assign(player, { x: -740, z: -465, speed: 0, mode: "ride", carrying: true });
-    player.heading = 0.74;
+    Object.assign(player, { x: -855, z: -552, speed: 0, mode: "ride", carrying: true });
+    player.heading = 0.72;
     state.litCount = 0;
     state.targetBeacon = 0;
     state.target = BEACONS[0];
@@ -502,8 +502,8 @@ function stageShot(shot) {
     keys.add("shift");
   } else if (shot === "3") {
     // Codex-verified framing: Sella and Keeper Lume above the bottom HUD.
-    Object.assign(player, { x: -1920, z: 430, speed: 710, mode: "glide", altitude: 290, carrying: true, energy: 58 });
-    player.heading = bearingTo(player.x, player.z, BEACONS[2].x, BEACONS[2].z);
+    Object.assign(player, { x: -2640, z: 110, speed: 710, mode: "glide", altitude: 290, carrying: true, energy: 58 });
+    player.heading = bearingTo(player.x, player.z, BEACONS[2].x, BEACONS[2].z) - 0.30;
     state.lit[0] = state.lit[1] = true;
     state.litCount = 2;
     state.targetBeacon = 2;

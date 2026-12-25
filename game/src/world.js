@@ -20,7 +20,7 @@ export const BEACONS = [
 export const TOWNS = [
   { name: "Saltport", x: -260, z: 120, roofs: "#c65d3b", local: "Mira", hint: "Mira: The first parcel goes north-east, courier. Follow the light road.", pickupLine: "Salt, letters and one very brave parcel. Mind the canyon wind." },
   { name: "Canyon Camp", x: 1380, z: 980, roofs: "#a8502f", local: "Tobin", hint: "Tobin: Boost through the narrows, but mind the pillars.", pickupLine: "Packed it tight. Boost the narrows if you dare — pillars bite." },
-  { name: "Lakeside Huts", x: -1180, z: 1050, roofs: "#3f7d8c", local: "Sella", hint: "Sella: Glide over the glass lake — the salt slows wheels.", pickupLine: "Glide the glass lake, courier. Wheels sulk on the salt." },
+  { name: "Lakeside Huts", x: -2280, z: 1020, roofs: "#3f7d8c", local: "Sella", hint: "Sella: Glide over the glass lake — the salt slows wheels.", pickupLine: "Glide the glass lake, courier. Wheels sulk on the salt." },
   { name: "Crystal Dig", x: -1560, z: -620, roofs: "#6d5aa8", local: "Old Fen", hint: "Old Fen: Shards hum near the beacon. Collect a few on your way.", pickupLine: "Shards hum near the beacon. Pocket a few — they refill your boost." },
   { name: "Dune Post", x: -180, z: -1720, roofs: "#b8863b", local: "Pax", hint: "Pax: The dune sea eats speed. Keep the boost for the climb.", pickupLine: "Dunes eat speed for breakfast. Save the boost for the climb." },
   { name: "Windmill Farm", x: 1720, z: -820, roofs: "#7d9b4a", local: "June", hint: "June: When all seven burn, the Skyring answers.", pickupLine: "When all seven burn, the Skyring answers. Nearly there." },
@@ -72,8 +72,10 @@ function buildScenery() {
     if (TOWNS.some((t) => Math.hypot(t.x - x, t.z - z) < 330)) continue;
     if (BEACONS.some((b) => Math.hypot(b.x - x, b.z - z) < 260)) continue;
     const kinds = kindsByZone[zoneAt(x, z)];
+    const kind = kinds[Math.floor(rand() * kinds.length)];
+    if (zoneAt(x, z) === "lake" && kind !== "reed") continue;
     items.push({
-      kind: kinds[Math.floor(rand() * kinds.length)],
+      kind,
       x, z,
       size: 0.65 + rand() * 1.05,
       lean: (rand() - 0.5) * 0.35,
@@ -83,7 +85,7 @@ function buildScenery() {
   return items;
 }
 
-export const SCENERY = buildScenery();
+const RAW_SCENERY = buildScenery();
 
 // Sky shards: optional pickups that refill boost energy and raise the score.
 // They sit off the road on purpose, rewarding riders who leave the route.
@@ -127,34 +129,122 @@ const ROOF_PALETTES = [
   [["#7d9b4a", "#657f3c"], ["#8aa655", "#718a45"], ["#6f8c46", "#5a7338"], ["#93a75c", "#798a4b"]],
 ];
 
-export function housesFor(town, townIndex) {
+// Towns are laid out as two rings of plots around a central plaza, like
+// houses facing a village green. The old scatter (random angle, radius
+// 110–330, random rotation) put neighbouring centres as close as 49
+// units apart for 112–160-wide houses, so roofs interpenetrated and a
+// town read as one piled-up mass. Ring slots guarantee readable gaps:
+// inner neighbours sit a chord apart wider than any house plus its eaves,
+// the outer ring is staggered half a step, and every house turns its
+// width tangent to the ring so footprints never swing into each other.
+const TOWN_RING_ANGLE = [0.85, 0.2, 0.45, 0.35, 0.7, 0.15];
+export const placedHouses = []; // every town, so shore plots cannot hit Saltport
+function housesFor(town, townIndex) {
   const rand = seededRandom(4000 + townIndex * 131);
   const houses = [];
-  const count = townIndex === 0 ? 11 : 7;
-  for (let i = 0; i < count; i++) {
-    const angle = (i / count) * Math.PI * 2 + rand() * 0.5;
-    const radius = 110 + rand() * 220;
-    houses.push({
-      x: town.x + Math.cos(angle) * radius,
-      z: town.z + Math.sin(angle) * radius,
-      // Sized against the courier (~63 world units tall, see hero.js):
-      // walls wider than they are tall (112–160 wide, 84–118 high) plus
-      // roof put a house at ~125–175 units overall, roughly two to
-      // three couriers — no tall narrow slabs, no person-sized houses.
-      w: 112 + rand() * 48,
-      d: 102 + rand() * 43,
-      h: 84 + rand() * 34,
-      rot: rand() * Math.PI,
-      roofs: town.roofs,
-      wall: WALL_PALETTES[Math.floor(rand() * WALL_PALETTES.length)],
-      roof: ROOF_PALETTES[townIndex][Math.floor(rand() * ROOF_PALETTES[townIndex].length)],
-      lit: rand() > 0.35,
+  const rings = townIndex === 0
+    ? [{ radius: 258, count: 6 }, { radius: 452, count: 5 }]
+    : [{ radius: 248, count: 4 }, { radius: 442, count: 3 }];
+  // A plot is only a plot if the whole house (eaves included) stands on
+  // dry land, clear of the light road and the beacon towers, and clear
+  // of its neighbours. Lakeside's west plots and several road-side plots
+  // fail this, so each slot searches nearby angles/radii for the first
+  // spot that passes instead of planting the house in the lake.
+  const roadDist = (x, z) => Math.min(...ROAD.slice(0, -1).map((a, i) => {
+    const b = ROAD[i + 1], dx = b[0] - a[0], dz = b[1] - a[1];
+    const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz)));
+    return Math.hypot(x - (a[0] + dx * t), z - (a[1] + dz * t));
+  }));
+  const plotOk = (x, z, w, d, rot) => {
+    const cos = Math.cos(rot), sin = Math.sin(rot);
+    for (const [lx, lz] of [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, 0]]) {
+      const cx = x + (lx * (w / 2 + 16)) * cos - (lz * (d / 2 + 16)) * sin;
+      const cz = z + (lx * (w / 2 + 16)) * sin + (lz * (d / 2 + 16)) * cos;
+      if (Math.hypot(cx + 1450, cz - 1250) < 800) return false; // lake + shore margin
+    }
+    if (roadDist(x, z) < 152) return false;
+    if (BEACONS.some((b) => Math.hypot(b.x - x, b.z - z) < 245)) return false;
+    // Rotated-rectangle separation (roof overhang + a readable gap),
+    // against every house already placed in any town.
+    const cornersOf = (cx, cz, hw, hd, r) => {
+      const c = Math.cos(r), sn = Math.sin(r);
+      return [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]]
+        .map(([lx, lz]) => [cx + lx * c - lz * sn, cz + lx * sn + lz * c]);
+    };
+    const mine = cornersOf(x, z, w / 2 + 22, d / 2 + 22, rot);
+    return placedHouses.every((h) => {
+      if (Math.hypot(h.x - x, h.z - z) > 340) return true;
+      const theirs = cornersOf(h.x, h.z, h.w / 2 + 22, h.d / 2 + 22, h.rot);
+      const axes = [];
+      for (const poly of [mine, theirs]) {
+        for (let i = 0; i < 2; i++) {
+          const a = poly[i], b = poly[(i + 1) % 4];
+          axes.push([-(b[1] - a[1]), b[0] - a[0]]);
+        }
+      }
+      return axes.some(([ax, az]) => {
+        const pa = mine.map((q) => q[0] * ax + q[1] * az);
+        const pb = theirs.map((q) => q[0] * ax + q[1] * az);
+        return Math.max(...pa) < Math.min(...pb) || Math.max(...pb) < Math.min(...pa);
+      });
     });
-  }
+  };
+  rings.forEach((ring, ringIndex) => {
+    for (let i = 0; i < ring.count; i++) {
+      const baseAngle = TOWN_RING_ANGLE[townIndex]
+        + ((i + ringIndex * 0.5) / ring.count) * Math.PI * 2
+        + (rand() - 0.5) * 0.07;
+      const baseRadius = ring.radius + (rand() - 0.5) * 24;
+      const w = 106 + rand() * 40;
+      const d = 96 + rand() * 36;
+      const h = 82 + rand() * 32;
+      const rotJitter = (rand() - 0.5) * 0.14;
+      let placed = null;
+      for (const dAngle of [0, 0.2, -0.2, 0.4, -0.4, 0.62, -0.62, 0.86, -0.86, 1.12, -1.12, 1.4, -1.4]) {
+        for (const dRadius of [0, -38, 38, -76, 76, -114, 114]) {
+          const angle = baseAngle + dAngle;
+          const radius = baseRadius + dRadius;
+          const x = town.x + Math.cos(angle) * radius;
+          const z = town.z + Math.sin(angle) * radius;
+          const rot = angle + Math.PI / 2 + rotJitter;
+          if (plotOk(x, z, w, d, rot)) { placed = { x, z, rot }; break; }
+        }
+        if (placed) break;
+      }
+      if (!placed) continue; // no dry plot near this slot; town loses a house
+      placedHouses.push({ x: placed.x, z: placed.z, w, d, rot: placed.rot });
+      houses.push({
+        x: placed.x,
+        z: placed.z,
+        // Sized against the courier (~63 world units tall, see hero.js):
+        // walls wider than they are tall (106–146 wide, 82–114 high) plus
+        // roof put a house at ~125–175 units overall, roughly two to
+        // three couriers — no tall narrow slabs, no person-sized houses.
+        w, d, h,
+        // Width tangent to the ring, door face toward the plaza, with a
+        // whisper of jitter so the street does not look stamped out.
+        rot: placed.rot,
+        roofs: town.roofs,
+        wall: WALL_PALETTES[Math.floor(rand() * WALL_PALETTES.length)],
+        roof: ROOF_PALETTES[townIndex][Math.floor(rand() * ROOF_PALETTES[townIndex].length)],
+        lit: rand() > 0.35,
+      });
+    }
+  });
   return houses;
 }
 
 export const HOUSES = TOWNS.flatMap((town, i) => housesFor(town, i));
+
+// No pillar, tree or rock grows through a house or stands in the road.
+export const SCENERY = RAW_SCENERY.filter((item) =>
+  HOUSES.every((h) => Math.hypot(h.x - item.x, h.z - item.z) > 128)
+  && ROAD.slice(0, -1).every((a, i) => {
+    const b = ROAD[i + 1], dx = b[0] - a[0], dz = b[1] - a[1];
+    const t = Math.max(0, Math.min(1,
+      ((item.x - a[0]) * dx + (item.z - a[1]) * dz) / (dx * dx + dz * dz)));
+    return Math.hypot(item.x - (a[0] + dx * t), item.z - (a[1] + dz * t)) > 58;
+  }));
 
 // Villagers: every town is lived in. The named local hands over parcels;
 // neighbours wander a small patch by their doors with a lantern, so a town
@@ -196,14 +286,21 @@ function buildVillagers() {
     TOWN_FOLK[ti].forEach(([name, robe, hat, line], fi) => {
       const angle = rand() * Math.PI * 2;
       const radius = fi === 0 ? 40 : 90 + rand() * 190;
+      // Neighbours live on the plaza inside the inner house ring, in the
+      // gaps between plots, so nobody stands inside a house or wanders
+      // through a wall now that the plots have fixed places.
+      const plazaAngle = ti === 0
+        ? [0, 4.16, 2.6, 5.6][fi] // Old Tam in the south-west gap, in frame at spawn
+        : TOWN_RING_ANGLE[ti] + ((fi + 1.5) / 4) * Math.PI * 2;
+      const homeRadius = fi === 0 ? radius : 88 + (fi % 2) * 20;
       folk.push({
         name, robe, hat, line,
         town: ti,
         isLocal: fi === 0,
         child: name === "Pip" || name === "Kit" || name === "Lio",
-        homeX: town.x + Math.cos(angle) * radius,
-        homeZ: town.z + Math.sin(angle) * radius,
-        wander: fi === 0 ? 26 : 55 + rand() * 70,
+        homeX: town.x + Math.cos(fi === 0 ? angle : plazaAngle) * homeRadius,
+        homeZ: town.z + Math.sin(fi === 0 ? angle : plazaAngle) * homeRadius,
+        wander: fi === 0 ? 26 : 24 + rand() * 10,
         phase: rand() * Math.PI * 2,
         pace: 0.14 + rand() * 0.16,
       });
@@ -219,6 +316,32 @@ function buildVillagers() {
       wander: 18, phase: bi * 1.7, pace: 0.1,
     });
   });
+  // Nobody stands in the lake or inside a house: pull any wander loop
+  // that strays into water or a footprint back toward the plaza.
+  for (const npc of folk) {
+    if (npc.town < 0) continue;
+    const town = TOWNS[npc.town];
+    for (let guard = 0; guard < 8; guard++) {
+      let bad = false;
+      for (let t = 0; t < 120 && !bad; t += 3) {
+        const a = t * npc.pace + npc.phase;
+        const x = npc.homeX + Math.sin(a) * npc.wander;
+        const z = npc.homeZ + Math.cos(a * 0.83) * npc.wander * 0.72;
+        if (Math.hypot(x + 1450, z - 1250) < 792) bad = true;
+        for (const h of HOUSES) {
+          const dx = x - h.x, dz = z - h.z;
+          if (dx * dx + dz * dz > 22500) continue;
+          const c = Math.cos(-h.rot), sn = Math.sin(-h.rot);
+          if (Math.abs(dx * c - dz * sn) < h.w / 2 + 8
+            && Math.abs(dx * sn + dz * c) < h.d / 2 + 8) { bad = true; break; }
+        }
+      }
+      if (!bad) break;
+      npc.homeX = town.x + (npc.homeX - town.x) * 0.78;
+      npc.homeZ = town.z + (npc.homeZ - town.z) * 0.78;
+      npc.wander *= 0.72;
+    }
+  }
   return folk;
 }
 
