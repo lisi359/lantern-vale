@@ -484,10 +484,17 @@ function drawRoad(ctx, view, camera, player, time = 0) {
       }
       continue;
     }
+    // Continuous ribbon: width-only insets, never lengthwise, so slabs
+    // and the glow core meet the next quad with no seam or gap.
+    const strip = (w0, w1) => {
+      const [a, b, c, d] = quad.corners;
+      const at = (p, q, t) => ({ x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t });
+      return [at(a, b, w0), at(a, b, w1), at(d, c, w1), at(d, c, w0)];
+    };
     polygon(ctx, quad.corners, "rgba(146,110,72,0.85)"); // worn dirt edge
-    polygon(ctx, inset(quad, 0.10), quad.idx % 2 ? "#cda671" : "#c69f66"); // dirt bed
-    if (quad.idx % 2 === 0) polygon(ctx, inset(quad, 0.30), "#d8bd8e"); // stone slab
-    polygon(ctx, inset(quad, 0.44), "rgba(255,240,200,0.55)"); // light-road glow core
+    polygon(ctx, strip(0.08, 0.92), quad.idx % 2 ? "#cda671" : "#c69f66"); // dirt bed
+    if (quad.idx % 2 === 0) polygon(ctx, strip(0.22, 0.78), "#d8bd8e"); // stone slab
+    polygon(ctx, strip(0.42, 0.58), "rgba(255,240,200,0.55)"); // light-road glow core
   }
   // Lantern posts along the road: tapered post (lit edge, shaded side),
   // faceted lantern box and its halo, pulsing toward the target.
