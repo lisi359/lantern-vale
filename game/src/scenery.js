@@ -48,6 +48,23 @@ function mixHex(a, b, t) {
   const A = rgb(a), B = rgb(b);
   return `rgb(${Math.round(lerp(A[0], B[0], t))},${Math.round(lerp(A[1], B[1], t))},${Math.round(lerp(A[2], B[2], t))})`;
 }
+// One sun for the whole vale: upper-left. Lit faces lean warm-white,
+// shaded faces fall toward dusk violet, and every shadow() falls right.
+// shade() + ball() give flat canvas shapes real volume without an engine.
+const SHADE_CACHE = new Map();
+const shade = (c, f) => {
+  const key = c + f;
+  if (!SHADE_CACHE.has(key)) SHADE_CACHE.set(key, mixHex(c, f > 0 ? "#fff2d8" : "#20162e", Math.abs(f)));
+  return SHADE_CACHE.get(key);
+};
+function ball(ctx, x, y, r, color) {
+  const layers = r < 7 ? [[0, 0, 1, -0.08], [-0.3, -0.34, 0.55, 0.24]]
+    : [[0.14, 0.16, 1, -0.3], [0, 0, 0.94, 0], [-0.3, -0.34, 0.58, 0.2], [-0.44, -0.5, 0.27, 0.4]];
+  for (const [dx, dy, rr, f] of layers) {
+    ctx.fillStyle = shade(color, f);
+    ctx.beginPath(); ctx.arc(x + dx * r, y + dy * r, rr * r, 0, Math.PI * 2); ctx.fill();
+  }
+}
 // state.dawn is the eased visual progress (main.js); fall back to the raw
 // fraction for staged shots / older state shapes.
 const dawnOf = (state) => clamp01(state?.dawn ?? (state ? state.litCount / BEACONS.length : 0));
@@ -452,16 +469,35 @@ function drawRoad(ctx, view, camera, player) {
       y: p.y + (quad.corners[(i + 2) % 4].y - p.y) * 0.32,
     })), "rgba(255,240,200,0.75)");
   }
-  // Lantern posts of light along the road edges, pulsing toward the target.
+  // Lantern posts along the road: tapered post (lit edge, shaded side),
+  // faceted lantern box and its halo, pulsing toward the target.
   for (let i = 0; i < points.length; i += 2) {
-    const [ax, az] = points[i];
-    if (Math.hypot(ax-player.x, az-player.z) > 1900) continue;
-    const p = camera.project(ax, 26, az, view);
-    if (!p) continue;
-    const r = Math.max(1.2, 7*p.scale);
-    const g = ctx.createRadialGradient(p.x,p.y,0,p.x,p.y,r*3.4);
-    g.addColorStop(0,"rgba(255,240,200,0.9)"); g.addColorStop(1,"rgba(255,214,140,0)");
-    ctx.fillStyle=g; ctx.beginPath(); ctx.arc(p.x,p.y,r*3.4,0,Math.PI*2); ctx.fill();
+    let [ax, az] = points[i];
+    if (Math.hypot(ax-player.x, az-player.z) > 1900 || zoneAt(ax, az) === "lake") continue;
+    const [nx2, nz2] = points[Math.min(i + 1, points.length - 1)];
+    const [px2, pz2] = points[Math.max(i - 1, 0)];
+    const dl = Math.hypot(nx2 - px2, nz2 - pz2) || 1;
+    const side = (i / 2) % 2 ? 40 : -40; // posts stand at the road edge
+    ax += (-(nz2 - pz2) / dl) * side;
+    az += ((nx2 - px2) / dl) * side;
+    const p = camera.project(ax, 34, az, view);
+    const foot = camera.project(ax, 0, az, view);
+    if (!p || !foot) continue;
+    const r = Math.max(1.2, 7 * p.scale);
+    shadow(ctx, foot, 13 * p.scale);
+    polygon(ctx, [{ x: foot.x - 3.4 * p.scale, y: foot.y }, { x: p.x - 1.6 * p.scale, y: p.y },
+      { x: p.x + 1.6 * p.scale, y: p.y }, { x: foot.x + 3.4 * p.scale, y: foot.y }], shade("#5d4630", -0.18));
+    polygon(ctx, [{ x: foot.x - 3.4 * p.scale, y: foot.y }, { x: p.x - 1.6 * p.scale, y: p.y },
+      { x: p.x - 0.2 * p.scale, y: p.y }, { x: foot.x - 0.8 * p.scale, y: foot.y }], shade("#5d4630", 0.32));
+    const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r * 3.4);
+    g.addColorStop(0, "rgba(255,240,200,0.9)"); g.addColorStop(1, "rgba(255,214,140,0)");
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p.x, p.y, r * 3.4, 0, Math.PI * 2); ctx.fill();
+    polygon(ctx, [{ x: p.x - r * 0.72, y: p.y - r * 0.85 }, { x: p.x, y: p.y - r * 0.85 },
+      { x: p.x, y: p.y + r * 0.85 }, { x: p.x - r * 0.72, y: p.y + r * 0.85 }], "#ffe9b0");
+    polygon(ctx, [{ x: p.x, y: p.y - r * 0.85 }, { x: p.x + r * 0.72, y: p.y - r * 0.6 },
+      { x: p.x + r * 0.72, y: p.y + r * 0.6 }, { x: p.x, y: p.y + r * 0.85 }], shade("#e8b96a", -0.2));
+    polygon(ctx, [{ x: p.x - r * 0.95, y: p.y - r * 0.85 }, { x: p.x + r * 0.95, y: p.y - r * 0.85 },
+      { x: p.x + r * 0.5, y: p.y - r * 1.35 }, { x: p.x - r * 0.5, y: p.y - r * 1.35 }], shade("#5d4630", 0.1));
   }
 }
 
@@ -574,89 +610,120 @@ function drawSceneryItem(ctx, item, p, time) {
   ctx.translate(p.x, p.y);
   ctx.rotate(item.lean * 0.4);
   if (item.kind === "pillar" || item.kind === "arch") {
+    // Three column faces (lit / mid / shade) plus a cap slab with depth.
     const w = 33 * s;
     const h = (item.kind === "arch" ? 190 : 145) * s;
-    polygon(ctx, [
-      { x: -w, y: 0 }, { x: -w * 0.62, y: -h }, { x: w * 0.5, y: -h * 1.04 }, { x: w, y: 0 },
-    ], item.tone > 0.5 ? "#b4703f" : "#a25f33");
-    polygon(ctx, [
-      { x: w * 0.12, y: 0 }, { x: w * 0.3, y: -h * 0.98 }, { x: w * 0.5, y: -h * 1.04 }, { x: w, y: 0 },
-    ], "rgba(255,205,150,0.5)");
-    ctx.fillStyle = "rgba(90,45,20,0.55)";
-    for (let i = 1; i < 5; i++) ctx.fillRect(-w * 0.8, -h * i * 0.19, w * 1.5, Math.max(1, 4 * s));
+    const baseC = item.tone > 0.5 ? "#b4703f" : "#a25f33";
+    const edge = (fx, tx) => [{ x: fx * w, y: 0 }, { x: tx * w, y: -h }];
+    const faces = [[-1, -0.62, -0.08, -0.12, 0.22], [-0.08, -0.12, 0.42, 0.24, 0], [0.42, 0.24, 1, 0.5, -0.3]];
+    for (const [fx0, tx0, fx1, tx1, f] of faces) {
+      const [b0, t0] = edge(fx0, tx0), [b1, t1] = edge(fx1, tx1);
+      polygon(ctx, [b0, t0, { x: t1.x, y: t1.y - h * 0.04 * (tx1 + 0.62) }, b1], shade(baseC, f));
+    }
+    polygon(ctx, [{ x: -w * 0.66, y: -h }, { x: w * 0.34, y: -h * 1.045 },
+      { x: w * 0.52, y: -h * 1.02 }, { x: -w * 0.44, y: -h * 0.975 }], shade(baseC, 0.34));
+    ctx.strokeStyle = "rgba(80,40,18,0.5)";
+    ctx.lineWidth = Math.max(1, 3.4 * s);
+    for (let i = 1; i < 5; i++) {
+      const t = i * 0.19;
+      ctx.beginPath();
+      ctx.moveTo(lerp(-w, -w * 0.62, t), -h * t);
+      ctx.lineTo(lerp(w, w * 0.5, t), -h * t * 1.02);
+      ctx.stroke();
+    }
   } else if (item.kind === "crystal") {
+    // Cut-gem shards: lit left facet, shaded right facet, bright spine.
     const h = 96 * s;
     for (const [off, share, color] of [[-26, 0.62, "#8f7fd6"], [0, 1, "#b7a6f2"], [28, 0.74, "#7be0d3"]]) {
-      polygon(ctx, [
-        { x: (off - 17) * s, y: 0 }, { x: off * s, y: -h * share }, { x: (off + 17) * s, y: 0 },
-      ], color);
-      polygon(ctx, [
-        { x: off * s, y: -h * share }, { x: (off + 17) * s, y: 0 }, { x: off * s, y: 0 },
-      ], "rgba(255,255,255,0.45)");
+      const tip = { x: off * s, y: -h * share }, foot = { x: off * s, y: 0 };
+      polygon(ctx, [{ x: (off - 17) * s, y: 0 }, tip, foot], shade(color, 0.16));
+      polygon(ctx, [tip, { x: (off + 17) * s, y: 0 }, foot], shade(color, -0.26));
+      polygon(ctx, [tip, { x: (off + 6) * s, y: -h * share * 0.42 }, foot], shade(color, 0.42));
+      ctx.strokeStyle = "rgba(255,255,255,0.75)";
+      ctx.lineWidth = Math.max(1, 1.8 * s);
+      ctx.beginPath(); ctx.moveTo(tip.x, tip.y); ctx.lineTo(foot.x, foot.y); ctx.stroke();
     }
   } else if (item.kind === "tree") {
     // ~120 units at size 1: about two couriers, below roofline. Cap the
     // scatter size so a near-camera tree never towers over the houses.
+    // Tapered trunk with a lit edge; canopy is a cluster of shaded
+    // spheres (round trees) or stacked lit/shade cones (pines).
     const ts = p.scale * Math.min(item.size, 1.12);
-    ctx.fillStyle = "#6d4a2f";
-    ctx.fillRect(-4 * ts, -40 * ts, 8 * ts, 40 * ts);
-    for (const [y, r, color] of [[-54, 34, "#4d7c43"], [-80, 26, "#5d8f4e"], [-102, 18, "#6fa35a"]]) {
-      ctx.beginPath();
-      ctx.arc(0, y * ts, r * ts, 0, Math.PI * 2);
-      ctx.fillStyle = color;
-      ctx.fill();
+    polygon(ctx, [{ x: -7 * ts, y: 0 }, { x: -3 * ts, y: -44 * ts },
+      { x: 3 * ts, y: -44 * ts }, { x: 7 * ts, y: 0 }], shade("#6d4a2f", -0.12));
+    polygon(ctx, [{ x: -7 * ts, y: 0 }, { x: -3 * ts, y: -44 * ts },
+      { x: -0.5 * ts, y: -44 * ts }, { x: -2 * ts, y: 0 }], shade("#6d4a2f", 0.3));
+    if (item.tone > 0.45) {
+      for (const [x, y, r, c] of [[-20, -56, 24, "#4d7c43"], [20, -58, 23, "#527f45"],
+        [0, -82, 30, "#5d8f4e"], [-12, -98, 19, "#6fa35a"], [14, -94, 16, "#659a52"]]) {
+        ball(ctx, x * ts, y * ts, r * ts, c);
+      }
+    } else {
+      for (const [y, w] of [[-38, 34], [-66, 27], [-92, 19]]) {
+        polygon(ctx, [{ x: 0, y: (y - 34) * ts }, { x: 0, y: y * ts }, { x: -w * ts, y: y * ts }], shade("#4d7c43", 0.18));
+        polygon(ctx, [{ x: 0, y: (y - 34) * ts }, { x: w * ts, y: y * ts }, { x: 0, y: y * ts }], shade("#4d7c43", -0.3));
+      }
     }
   } else if (item.kind === "cactus") {
-    ctx.strokeStyle = "#4e7d4a";
-    ctx.lineWidth = Math.max(2, 12 * s);
+    // Cylinder shading: dark body, mid barrel, thin lit rib on the left.
     ctx.lineCap = "round";
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(0, -60 * s);
-    ctx.moveTo(0, -36 * s);
-    ctx.lineTo(-20 * s, -36 * s);
-    ctx.lineTo(-20 * s, -52 * s);
-    ctx.moveTo(0, -44 * s);
-    ctx.lineTo(19 * s, -44 * s);
-    ctx.lineTo(19 * s, -62 * s);
-    ctx.stroke();
-  } else if (item.kind === "bone") {
-    ctx.strokeStyle = "#f4ead2";
-    ctx.lineWidth = Math.max(2, 9 * s);
-    ctx.beginPath();
-    ctx.arc(0, 0, 50 * s, Math.PI, Math.PI * 1.92);
-    ctx.stroke();
-    for (let i = 0; i < 5; i++) {
-      const a = Math.PI + i * 0.42;
+    const trace = (dx) => {
       ctx.beginPath();
-      ctx.moveTo(Math.cos(a) * 50 * s, Math.sin(a) * 50 * s);
-      ctx.lineTo(Math.cos(a) * 66 * s, Math.sin(a) * 66 * s);
-      ctx.stroke();
+      ctx.moveTo(dx, 0); ctx.lineTo(dx, -60 * s);
+      ctx.moveTo(dx, -36 * s); ctx.lineTo(dx - 20 * s, -36 * s); ctx.lineTo(dx - 20 * s, -52 * s);
+      ctx.moveTo(dx, -44 * s); ctx.lineTo(dx + 19 * s, -44 * s); ctx.lineTo(dx + 19 * s, -62 * s);
+    };
+    for (const [dx, wdt, f] of [[0, 13, -0.3], [-1.6 * s, 9.5, 0], [-3.6 * s, 3.6, 0.34]]) {
+      ctx.strokeStyle = shade("#4e7d4a", f);
+      ctx.lineWidth = Math.max(1.6, wdt * s);
+      trace(dx); ctx.stroke();
+    }
+  } else if (item.kind === "bone") {
+    for (const [dx, wdt, f] of [[2.4 * s, 10, -0.3], [0, 8, 0.08], [-2.2 * s, 3.2, 0.36]]) {
+      ctx.strokeStyle = shade("#f4ead2", f);
+      ctx.lineWidth = Math.max(1.6, wdt * s);
+      ctx.beginPath(); ctx.arc(dx, 0, 50 * s, Math.PI, Math.PI * 1.92); ctx.stroke();
+      for (let i = 0; i < 5; i++) {
+        const a = Math.PI + i * 0.42;
+        ctx.beginPath();
+        ctx.moveTo(dx + Math.cos(a) * 50 * s, Math.sin(a) * 50 * s);
+        ctx.lineTo(dx + Math.cos(a) * 66 * s, Math.sin(a) * 66 * s);
+        ctx.stroke();
+      }
     }
   } else if (item.kind === "reed") {
-    ctx.strokeStyle = "#5d8f6e";
-    ctx.lineWidth = Math.max(1.4, 5 * s);
-    for (let i = -2; i <= 2; i++) {
-      ctx.beginPath();
-      ctx.moveTo(i * 13 * s, 0);
-      ctx.quadraticCurveTo(i * 15 * s, -34 * s, (i * 19 + Math.sin(time + i) * 5) * s, -56 * s);
-      ctx.stroke();
+    for (const [dx, wdt, f] of [[1.8 * s, 5.6, -0.3], [-1.2 * s, 3, 0.24]]) {
+      ctx.strokeStyle = shade("#5d8f6e", f);
+      ctx.lineWidth = Math.max(1.2, wdt * s);
+      for (let i = -2; i <= 2; i++) {
+        ctx.beginPath();
+        ctx.moveTo(dx + i * 13 * s, 0);
+        ctx.quadraticCurveTo(dx + i * 15 * s, -34 * s, dx + (i * 19 + Math.sin(time + i) * 5) * s, -56 * s);
+        ctx.stroke();
+      }
     }
   } else if (item.kind === "shrub") {
     for (const [x, y, r] of [[-19, -15, 21], [6, -23, 27], [24, -12, 18]]) {
-      ctx.beginPath();
-      ctx.arc(x * s, y * s, r * s, 0, Math.PI * 2);
-      ctx.fillStyle = item.tone > 0.5 ? "#7d9b57" : "#6d8a4c";
-      ctx.fill();
+      ball(ctx, x * s, y * s, r * s, item.tone > 0.5 ? "#7d9b57" : "#6d8a4c");
     }
   } else {
+    // Rock as a cut polyhedron: lit top, mid left, shaded right and a
+    // dark front facet, with bright arris edges where facets meet.
     const w = 38 * s;
-    polygon(ctx, [
-      { x: -w, y: 0 }, { x: -w * 0.5, y: -36 * s }, { x: w * 0.34, y: -46 * s }, { x: w, y: 0 },
-    ], item.tone > 0.5 ? "#9a7a5c" : "#86664c");
-    polygon(ctx, [
-      { x: -w * 0.5, y: -36 * s }, { x: w * 0.34, y: -46 * s }, { x: w * 0.2, y: -12 * s }, { x: -w * 0.3, y: -7 * s },
-    ], "rgba(255,230,190,0.4)");
+    const baseC = item.tone > 0.5 ? "#9a7a5c" : "#86664c";
+    const A = { x: -w, y: 0 }, B = { x: -w * 0.52, y: -34 * s }, C = { x: -w * 0.08, y: -47 * s };
+    const D = { x: w * 0.4, y: -39 * s }, E = { x: w, y: 0 };
+    const Q = { x: -w * 0.14, y: -27 * s }, P = { x: w * 0.12, y: -13 * s };
+    polygon(ctx, [A, B, Q, P], shade(baseC, 0.08));
+    polygon(ctx, [B, C, D, Q], shade(baseC, 0.34));
+    polygon(ctx, [D, E, P, Q], shade(baseC, -0.3));
+    polygon(ctx, [A, P, E], shade(baseC, -0.16));
+    ctx.strokeStyle = "rgba(255,238,205,0.8)";
+    ctx.lineWidth = Math.max(1, 1.8 * s);
+    ctx.beginPath();
+    ctx.moveTo(B.x, B.y); ctx.lineTo(C.x, C.y); ctx.lineTo(D.x, D.y);
+    ctx.moveTo(C.x, C.y); ctx.lineTo(Q.x, Q.y); ctx.lineTo(P.x, P.y);
+    ctx.stroke();
   }
   ctx.restore();
 }
@@ -871,17 +938,43 @@ function drawHouse(ctx, view, camera, house) {
     ctx.lineWidth = Math.max(1.4, 3.4 * hs);
     ctx.lineCap = "round";
     ctx.beginPath(); ctx.moveTo(ridgeA.x, ridgeA.y); ctx.lineTo(ridgeB.x, ridgeB.y); ctx.stroke();
-    // Chimney with cap and a lazy smoke curl, seated on the ridge.
-    const cx = lerp(ridgeA.x, ridgeB.x, 0.68);
-    const cy = lerp(ridgeA.y, ridgeB.y, 0.68);
-    ctx.fillStyle = "#8a6a52";
-    ctx.fillRect(cx - 7 * hs, cy - 34 * hs, 14 * hs, 36 * hs);
-    ctx.fillStyle = "#6f5340";
-    ctx.fillRect(cx - 9.5 * hs, cy - 38 * hs, 19 * hs, 6 * hs);
+    // Brick chimney as a three-face box astride the ridge, front half:
+    // lit front, shaded side, pale top, capped slab with thickness and
+    // brick courses. Its foot is buried into the slope under a flashing
+    // collar, so the join reads even with the lake as backdrop.
+    const cx = lerp(ridgeA.x, ridgeB.x, 0.62);
+    const cy = lerp(ridgeA.y, ridgeB.y, 0.62);
+    const dx = 8 * hs, dy = -6 * hs; // box depth direction on screen
+    polygon(ctx, [{ x: cx - 18 * hs, y: cy + 14 * hs }, { x: cx + 26 * hs, y: cy + 8 * hs },
+      { x: cx + 18 * hs, y: cy - 6 * hs }, { x: cx - 11 * hs, y: cy - 4 * hs }], "rgba(70,40,28,0.85)");
+    const brick = "#9a5a44";
+    polygon(ctx, [{ x: cx + 8 * hs, y: cy - 36 * hs }, { x: cx + 8 * hs + dx, y: cy - 36 * hs + dy },
+      { x: cx + 8 * hs + dx, y: cy + 12 * hs + dy }, { x: cx + 8 * hs, y: cy + 12 * hs }], shade(brick, -0.32));
+    polygon(ctx, [{ x: cx - 8 * hs, y: cy - 36 * hs }, { x: cx + 8 * hs, y: cy - 36 * hs },
+      { x: cx + 8 * hs, y: cy + 12 * hs }, { x: cx - 8 * hs, y: cy + 12 * hs }], shade(brick, 0.1));
+    polygon(ctx, [{ x: cx - 8 * hs, y: cy - 36 * hs }, { x: cx - 3 * hs, y: cy - 36 * hs },
+      { x: cx - 3 * hs, y: cy + 12 * hs }, { x: cx - 8 * hs, y: cy + 12 * hs }], shade(brick, 0.34));
+    polygon(ctx, [{ x: cx - 8 * hs, y: cy - 36 * hs }, { x: cx + 8 * hs, y: cy - 36 * hs },
+      { x: cx + 8 * hs + dx, y: cy - 36 * hs + dy }, { x: cx - 8 * hs + dx, y: cy - 36 * hs + dy }], shade(brick, 0.42));
+    ctx.strokeStyle = "rgba(70,36,24,0.55)";
+    ctx.lineWidth = Math.max(1, 1.5 * hs);
+    for (const by of [-24, -12, 0]) {
+      ctx.beginPath();
+      ctx.moveTo(cx - 8 * hs, cy + by * hs); ctx.lineTo(cx + 8 * hs, cy + by * hs);
+      ctx.lineTo(cx + 8 * hs + dx, cy + by * hs + dy);
+      ctx.stroke();
+    }
+    const cap = "#5f4034";
+    polygon(ctx, [{ x: cx + 11 * hs, y: cy - 43 * hs }, { x: cx + 11 * hs + dx, y: cy - 43 * hs + dy },
+      { x: cx + 11 * hs + dx, y: cy - 36 * hs + dy }, { x: cx + 11 * hs, y: cy - 36 * hs }], shade(cap, -0.3));
+    polygon(ctx, [{ x: cx - 11 * hs, y: cy - 43 * hs }, { x: cx + 11 * hs, y: cy - 43 * hs },
+      { x: cx + 11 * hs, y: cy - 36 * hs }, { x: cx - 11 * hs, y: cy - 36 * hs }], shade(cap, 0.08));
+    polygon(ctx, [{ x: cx - 11 * hs, y: cy - 43 * hs }, { x: cx + 11 * hs, y: cy - 43 * hs },
+      { x: cx + 11 * hs + dx, y: cy - 43 * hs + dy }, { x: cx - 11 * hs + dx, y: cy - 43 * hs + dy }], shade(cap, 0.4));
     for (let i = 0; i < 4; i++) {
       ctx.fillStyle = `rgba(255,244,226,${0.16 - i * 0.032})`;
       ctx.beginPath();
-      ctx.ellipse(cx + (3 + i * 7) * hs, cy - (44 + i * 10) * hs,
+      ctx.ellipse(cx + (5 + i * 7) * hs, cy - (51 + i * 10) * hs,
         (4.5 + i * 2.2) * hs, (3 + i * 1.5) * hs, 0, 0, Math.PI * 2);
       ctx.fill();
     }
@@ -917,6 +1010,15 @@ function drawBeacon(ctx, view, camera, beacon, lit, isTarget, time, litAt) {
   if (!base || !top) return;
   const s = base.scale;
   shadow(ctx, base, 95 * s);
+  if (zoneAt(beacon.x, beacon.z) === "lake") { // island tower, not a chimney
+    ctx.fillStyle = shade("#a68a64", -0.34); // island side wall in the water
+    ctx.beginPath(); ctx.ellipse(base.x, base.y + 16 * s, 168 * s, 46 * s, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#c9b18a";
+    ctx.beginPath(); ctx.ellipse(base.x, base.y + 6 * s, 168 * s, 46 * s, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = shade("#a68a64", 0.14);
+    ctx.beginPath(); ctx.ellipse(base.x - 14 * s, base.y, 122 * s, 32 * s, 0, 0, Math.PI * 2); ctx.fill();
+    for (const dx of [-150, -96, 104, 152]) ball(ctx, base.x + dx * s, base.y + 10 * s, 17 * s, "#8a7154");
+  }
   const ignite = lit && Number.isFinite(litAt) && time >= litAt
     ? Math.max(0, 1 - (time - litAt) / 0.85) : 0;
   if (lit || isTarget) {
@@ -926,18 +1028,20 @@ function drawBeacon(ctx, view, camera, beacon, lit, isTarget, time, litAt) {
       lit ? beacon.hue : "#ffe9a8",
       lit ? 0.55 + ignite * 0.35 : 0.22, beamW, ignite);
   }
-  polygon(ctx, [
-    { x: base.x - 62 * s, y: base.y }, { x: base.x - 30 * s, y: top.y + 70 * s },
-    { x: base.x + 30 * s, y: top.y + 70 * s }, { x: base.x + 62 * s, y: base.y },
-  ], lit ? "#8d7a63" : "#7a746e");
-  polygon(ctx, [
-    { x: base.x + 4 * s, y: base.y }, { x: base.x + 16 * s, y: top.y + 70 * s },
-    { x: base.x + 30 * s, y: top.y + 70 * s }, { x: base.x + 62 * s, y: base.y },
-  ], "rgba(255,220,170,0.45)");
-  ctx.fillStyle = "rgba(60,40,25,0.5)";
+  // Tapered stone tower in three faces under the same upper-left sun.
+  const stone = lit ? "#8d7a63" : "#7a746e";
+  const towerFace = (bx0, tx0, bx1, tx1, f) => polygon(ctx, [
+    { x: base.x + bx0 * s, y: base.y }, { x: base.x + tx0 * s, y: top.y + 70 * s },
+    { x: base.x + tx1 * s, y: top.y + 70 * s }, { x: base.x + bx1 * s, y: base.y },
+  ], shade(stone, f));
+  towerFace(-62, -30, -14, -8, 0.24);
+  towerFace(-14, -8, 26, 14, 0);
+  towerFace(26, 14, 62, 30, -0.32);
+  ctx.strokeStyle = "rgba(60,40,25,0.5)";
+  ctx.lineWidth = Math.max(1, 3.6 * s);
   for (let i = 1; i < 6; i++) {
-    const y = base.y - (base.y - top.y - 70 * s) * (i / 6);
-    ctx.fillRect(base.x - (62 - i * 5) * s, y, (124 - i * 10) * s, Math.max(1, 4 * s));
+    const t = i / 6, y = lerp(base.y, top.y + 70 * s, t), hw = lerp(62, 30, t) * s;
+    ctx.beginPath(); ctx.moveTo(base.x - hw, y); ctx.lineTo(base.x + hw, y); ctx.stroke();
   }
   // Floating ring, slowly turning; it locks upright and glows once lit.
   ctx.save();
@@ -975,16 +1079,20 @@ function drawBeacon(ctx, view, camera, beacon, lit, isTarget, time, litAt) {
 }
 
 function drawShard(ctx, p, time) {
+  // Cut crystal: four facets meeting at a bright spine.
   const s = Math.min(0.8, Math.max(0.03, p.scale));
   ctx.save();
   ctx.translate(p.x, p.y);
   ctx.rotate(Math.sin(time * 1.8) * 0.4);
-  polygon(ctx, [
-    { x: 0, y: -34 * s }, { x: 15 * s, y: 0 }, { x: 0, y: 34 * s }, { x: -15 * s, y: 0 },
-  ], "#7be0d3");
-  polygon(ctx, [
-    { x: 0, y: -34 * s }, { x: 15 * s, y: 0 }, { x: 0, y: 0 },
-  ], "rgba(255,255,255,0.75)");
+  const T = { x: 0, y: -34 * s }, R = { x: 15 * s, y: 0 }, B = { x: 0, y: 34 * s }, L = { x: -15 * s, y: 0 };
+  const C = { x: -2 * s, y: -3 * s };
+  polygon(ctx, [T, L, C], shade("#7be0d3", 0.34));
+  polygon(ctx, [T, C, R], shade("#7be0d3", 0.05));
+  polygon(ctx, [L, B, C], shade("#7be0d3", -0.12));
+  polygon(ctx, [C, B, R], shade("#7be0d3", -0.38));
+  ctx.strokeStyle = "rgba(255,255,255,0.85)";
+  ctx.lineWidth = Math.max(1, 1.8 * s);
+  ctx.beginPath(); ctx.moveTo(T.x, T.y); ctx.lineTo(C.x, C.y); ctx.lineTo(B.x, B.y); ctx.stroke();
   ctx.restore();
 }
 

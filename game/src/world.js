@@ -20,7 +20,7 @@ export const BEACONS = [
 export const TOWNS = [
   { name: "Saltport", x: -260, z: 120, roofs: "#c65d3b", local: "Mira", hint: "Mira: The first parcel goes north-east, courier. Follow the light road.", pickupLine: "Salt, letters and one very brave parcel. Mind the canyon wind." },
   { name: "Canyon Camp", x: 1380, z: 980, roofs: "#a8502f", local: "Tobin", hint: "Tobin: Boost through the narrows, but mind the pillars.", pickupLine: "Packed it tight. Boost the narrows if you dare — pillars bite." },
-  { name: "Lakeside Huts", x: -2280, z: 1020, roofs: "#3f7d8c", local: "Sella", hint: "Sella: Glide over the glass lake — the salt slows wheels.", pickupLine: "Glide the glass lake, courier. Wheels sulk on the salt." },
+  { name: "Lakeside Huts", x: -2540, z: 940, roofs: "#3f7d8c", local: "Sella", hint: "Sella: Glide over the glass lake — the salt slows wheels.", pickupLine: "Glide the glass lake, courier. Wheels sulk on the salt." },
   { name: "Crystal Dig", x: -1560, z: -620, roofs: "#6d5aa8", local: "Old Fen", hint: "Old Fen: Shards hum near the beacon. Collect a few on your way.", pickupLine: "Shards hum near the beacon. Pocket a few — they refill your boost." },
   { name: "Dune Post", x: -180, z: -1720, roofs: "#b8863b", local: "Pax", hint: "Pax: The dune sea eats speed. Keep the boost for the climb.", pickupLine: "Dunes eat speed for breakfast. Save the boost for the climb." },
   { name: "Windmill Farm", x: 1720, z: -820, roofs: "#7d9b4a", local: "June", hint: "June: When all seven burn, the Skyring answers.", pickupLine: "When all seven burn, the Skyring answers. Nearly there." },
@@ -160,7 +160,7 @@ function housesFor(town, townIndex) {
     for (const [lx, lz] of [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, 0]]) {
       const cx = x + (lx * (w / 2 + 16)) * cos - (lz * (d / 2 + 16)) * sin;
       const cz = z + (lx * (w / 2 + 16)) * sin + (lz * (d / 2 + 16)) * cos;
-      if (Math.hypot(cx + 1450, cz - 1250) < 800) return false; // lake + shore margin
+      if (Math.hypot(cx + 1450, cz - 1250) < 930) return false; // lake + a visible shore band
     }
     if (roadDist(x, z) < 152) return false;
     if (BEACONS.some((b) => Math.hypot(b.x - x, b.z - z) < 245)) return false;

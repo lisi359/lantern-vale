@@ -502,7 +502,7 @@ function stageShot(shot) {
     keys.add("shift");
   } else if (shot === "3") {
     // Codex-verified framing: Sella and Keeper Lume above the bottom HUD.
-    Object.assign(player, { x: -2640, z: 110, speed: 710, mode: "glide", altitude: 290, carrying: true, energy: 58 });
+    Object.assign(player, { x: -2260, z: 30, speed: 710, mode: "glide", altitude: 290, carrying: true, energy: 58 });
     player.heading = bearingTo(player.x, player.z, BEACONS[2].x, BEACONS[2].z) - 0.30;
     state.lit[0] = state.lit[1] = true;
     state.litCount = 2;
