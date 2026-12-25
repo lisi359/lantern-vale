@@ -5,12 +5,12 @@
 import { BEACONS, TOWNS, ROAD, WORLD } from "./world.js";
 import { compassName } from "./projection.js";
 
-function panel(ctx, x, y, w, h, radius = 16) {
+function panel(ctx, x, y, w, h, radius = 16, alpha = 1) {
   ctx.beginPath();
   ctx.roundRect(x, y, w, h, radius);
   const grad = ctx.createLinearGradient(x, y, x, y+h);
-  grad.addColorStop(0, "rgba(34,42,76,0.82)");
-  grad.addColorStop(1, "rgba(16,20,42,0.78)");
+  grad.addColorStop(0, `rgba(34,42,76,${0.82 * alpha})`);
+  grad.addColorStop(1, `rgba(16,20,42,${0.78 * alpha})`);
   ctx.fillStyle = grad;
   ctx.fill();
   ctx.strokeStyle = "rgba(255,217,160,0.75)";
@@ -31,6 +31,13 @@ function scaled(ctx, anchorX, anchorY, scale, origX, origY, draw) {
 }
 
 export function drawHud(ctx, view, player, state, camera, time) {
+  // Full map open: the map is the whole HUD. Quest card, compass,
+  // minimap, hints and dialogue used to paint around and under it.
+  if (state.mapOpen) {
+    drawFullMap(ctx, view, player, state);
+    if (state.won) drawVictory(ctx, view, state);
+    return;
+  }
   const narrow = view.w < 760;
   if (narrow) {
     const s = Math.min(0.62, (view.w - 20) / 478);
@@ -51,50 +58,51 @@ export function drawHud(ctx, view, player, state, camera, time) {
   if (state.banner && time < state.bannerUntil) drawBanner(ctx, view, state.banner);
   if (state.hint && !state.dialogue) drawHint(ctx, view, state.hint);
   if (state.dialogue) drawDialogue(ctx, view, state.dialogue);
-  if (state.mapOpen) drawFullMap(ctx, view, player, state);
   if (state.won) drawVictory(ctx, view, state);
 }
 
 function drawQuestCard(ctx, view, player, state) {
-  panel(ctx, 22, 20, Math.min(430, view.w - 44), 104);
+  panel(ctx, 18, 16, Math.min(344, view.w - 36), 92, 14);
   ctx.textAlign = "left";
   ctx.fillStyle = "#ffd166";
-  ctx.font = "700 30px Georgia, serif";
-  ctx.fillText("✦ Skyring Courier", 42, 58);
+  ctx.font = "700 24px Georgia, serif";
+  ctx.fillText("✦ Skyring Courier", 36, 48);
   ctx.fillStyle = "#f4ecd8";
-  ctx.font = "17px Georgia, serif";
+  ctx.font = "15px Georgia, serif";
   const firstGoal = state.litCount === 0 && state.firstLightAt == null && !state.won;
   const goalTarget = BEACONS[state.targetBeacon] ?? state.target;
+  // The parcel is already aboard at spawn; distance lives only on the
+  // target marker, so the card just says what to do next.
   const questLine = firstGoal && goalTarget
-    ? `Reach ${goalTarget.name} · ${Math.round(Math.hypot(goalTarget.x - player.x, goalTarget.z - player.z))} m · press E`
+    ? `Parcel aboard → ${goalTarget.name}`
     : state.questText;
-  ctx.fillText(questLine, 42, 90);
-  ctx.font = "15px Georgia, serif";
+  ctx.fillText(questLine, 36, 72);
+  ctx.font = "13.5px Georgia, serif";
   if (firstGoal) {
     const left = Math.max(0, (state.firstGoalLimit ?? 90) - state.elapsed);
     const mm = String(Math.floor(left / 60)).padStart(2, "0");
     const ss = String(Math.ceil(left % 60)).padStart(2, "0");
     ctx.fillStyle = left <= 15 ? "#ff9e6d" : "#ffd166";
-    ctx.fillText(left > 0 ? `First Light  ${mm}:${ss} / 01:30 — light it, dawn turns` : "First Light overtime — keep riding", 42, 112);
+    ctx.fillText(left > 0 ? `First Light  ${mm}:${ss} / 01:30 — press E at the beacon` : "First Light overtime — keep riding", 36, 94);
   } else {
     ctx.fillStyle = "rgba(244,236,216,0.75)";
-    ctx.fillText("Ride anywhere — the light road is only a suggestion.", 42, 112);
+    ctx.fillText("Ride anywhere — the light road is only a suggestion.", 36, 94);
   }
 }
 
 function drawStatusCard(ctx, view, player, state) {
   // Title, progress dots and stats each get their own row — the dots used
   // to sit on top of the "1 / 7" text and spill past the panel edge.
-  const x = view.w - 292;
-  panel(ctx, x, 20, 270, 128);
+  const x = view.w - 250;
+  panel(ctx, x, 16, 232, 104, 14);
   ctx.textAlign = "left";
   ctx.fillStyle = "#ffe9a8";
-  ctx.font = "700 29px Georgia, serif";
-  ctx.fillText(`◆ Beacons  ${state.litCount} / 7`, x + 22, 58);
+  ctx.font = "700 24px Georgia, serif";
+  ctx.fillText(`◆ Beacons  ${state.litCount} / 7`, x + 18, 48);
   for (let i = 0; i < 7; i++) {
-    const cx = x + 32 + i * 34;
+    const cx = x + 28 + i * 29;
     ctx.beginPath();
-    ctx.arc(cx, 84, 10, 0, Math.PI * 2);
+    ctx.arc(cx, 70, 9, 0, Math.PI * 2);
     ctx.fillStyle = state.lit[i] ? "#ffd166" : "rgba(244,236,216,0.22)";
     ctx.fill();
     ctx.strokeStyle = state.lit[i] ? "#fff2d8" : "rgba(244,236,216,0.45)";
@@ -103,51 +111,47 @@ function drawStatusCard(ctx, view, player, state) {
     ctx.fillStyle = state.lit[i] ? "#4a3820" : "rgba(244,236,216,0.8)";
     ctx.font = "700 12px Georgia, serif";
     ctx.textAlign = "center";
-    ctx.fillText(String(i + 1), cx, 88);
+    ctx.fillText(String(i + 1), cx, 74);
   }
   ctx.textAlign = "left";
   ctx.fillStyle = "#f4ecd8";
-  ctx.font = "600 18px Georgia, serif";
+  ctx.font = "600 16px Georgia, serif";
   const mins = Math.floor(state.elapsed / 60);
   const secs = Math.floor(state.elapsed % 60).toString().padStart(2, "0");
-  ctx.fillText(`◆ Shards ${state.shards}`, x + 22, 116);
+  ctx.fillText(`◆ Shards ${state.shards}`, x + 18, 96);
   ctx.textAlign = "right";
-  ctx.fillText(`${mins}:${secs}`, x + 248, 116);
+  ctx.fillText(`${mins}:${secs}`, x + 214, 96);
   // Boost energy.
   ctx.fillStyle = "rgba(255,255,255,0.18)";
   ctx.beginPath();
-  ctx.roundRect(x + 22, 126, 226, 11, 6);
+  ctx.roundRect(x + 18, 104, 196, 9, 5);
   ctx.fill();
   ctx.fillStyle = player.energy > 25 ? "#7be0d3" : "#ff9e6d";
   ctx.beginPath();
-  ctx.roundRect(x + 22, 126, 226 * Math.max(0, player.energy) / 100, 11, 6);
+  ctx.roundRect(x + 18, 104, 196 * Math.max(0, player.energy) / 100, 9, 5);
   ctx.fill();
 }
 
 function drawCompass(ctx, view, player, state) {
   const cx = view.w / 2;
-  panel(ctx, cx - 150, 18, 300, 42, 21);
+  panel(ctx, cx - 120, 16, 240, 34, 17, 0.85);
   ctx.textAlign = "center";
-  ctx.font = "700 19px Georgia, serif";
+  ctx.font = "700 16px Georgia, serif";
   const points = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
   for (let i = -3; i <= 3; i++) {
     const label = points[((Math.round(player.heading / (Math.PI / 4)) + i) % 8 + 8) % 8];
     ctx.fillStyle = i === 0 ? "#ffd166" : "rgba(244,236,216,0.65)";
-    ctx.fillText(label, cx + i * 42, 46);
+    ctx.fillText(label, cx + i * 34, 39);
   }
   ctx.fillStyle = "#ffd166";
   ctx.beginPath();
-  ctx.moveTo(cx - 7, 60);
-  ctx.lineTo(cx + 7, 60);
-  ctx.lineTo(cx, 70);
+  ctx.moveTo(cx - 6, 50);
+  ctx.lineTo(cx + 6, 50);
+  ctx.lineTo(cx, 59);
   ctx.closePath();
   ctx.fill();
-  if (state.target) {
-    const dist = Math.round(Math.hypot(state.target.x - player.x, state.target.z - player.z));
-    ctx.font = "600 16px Georgia, serif";
-    ctx.fillStyle = "#fff2d8";
-    ctx.fillText(`${state.target.name} · ${dist} m · ${compassName(player.heading)}`, cx, 92);
-  }
+  // No target line here: the marker diamond already carries the one
+  // distance readout, and the quest card names the goal.
 }
 
 function worldToMap(x, z, box) {
@@ -232,7 +236,10 @@ function drawMapContents(ctx, box, player, state, detailed) {
     if (detailed) {
       ctx.font = "600 14px Georgia, serif";
       ctx.fillStyle = "#4a3820";
-      ctx.fillText(beacon.name, p.x, p.y - 18);
+      // Windmill/Dune Sea beacons sit just below-right of their towns;
+      // a label above the dot lands on the town name, so drop it below.
+      const below = beacon.name === "Windmill Beacon" || beacon.name === "Dune Sea Beacon";
+      ctx.fillText(beacon.name, p.x, p.y + (below ? 30 : -18));
     }
   });
   // Courier arrow.
@@ -262,7 +269,7 @@ function drawMapContents(ctx, box, player, state, detailed) {
 
 function drawMinimap(ctx, view, player, state) {
   const narrow = view.w < 760;
-  const size = narrow ? 112 : 196;
+  const size = narrow ? 104 : 148;
   // On phones sit above the touch buttons instead of under the RIDE pad.
   const box = { x: view.w - size - 22, y: view.h - size - (narrow ? 196 : 22), w: size, h: size };
   panel(ctx, box.x - 8, box.y - 34, size + 16, size + 42, 18);
@@ -286,7 +293,7 @@ function drawFullMap(ctx, view, player, state) {
   ctx.fillText("The Vale of the Skyring", view.w / 2, box.y - 34);
   ctx.fillStyle = "#f4ecd8";
   ctx.font = `${narrow ? 13 : 17}px Georgia, serif`;
-  ctx.fillText("Seven beacons, six towns, one light road. Press M to ride on.", view.w / 2, box.y - 8);
+  ctx.fillText(`Seven beacons, six towns, one light road · ${state.litCount} / 7 lit · Press M to ride on.`, view.w / 2, box.y - 8);
   drawMapContents(ctx, box, player, state, true);
 }
 
@@ -334,12 +341,12 @@ function drawControlsHint(ctx, view, player) {
   const text = player.mode === "walk"
     ? "WASD walk · F ride the bike · E talk / deliver · M map"
     : "W ride · A/D steer · Shift boost · Space glide · F walk · E deliver · M map";
-  ctx.font = "600 16px Georgia, serif";
-  const w = ctx.measureText(text).width + 36;
-  panel(ctx, (view.w - w) / 2, view.h - 52, w, 36, 18);
+  ctx.font = "600 14px Georgia, serif";
+  const w = ctx.measureText(text).width + 32;
+  panel(ctx, (view.w - w) / 2, view.h - 44, w, 30, 15, 0.55);
   ctx.textAlign = "center";
-  ctx.fillStyle = "#f4ecd8";
-  ctx.fillText(text, view.w / 2, view.h - 29);
+  ctx.fillStyle = "rgba(244,236,216,0.85)";
+  ctx.fillText(text, view.w / 2, view.h - 24);
 }
 
 function drawBanner(ctx, view, text) {
@@ -379,8 +386,8 @@ function drawVictory(ctx, view, state) {
 // Story dialogue: a card above the controls hint. E / tap DELIVER advances,
 // riding away fast dismisses it — story never locks the wheels.
 function drawDialogue(ctx, view, dialogue) {
-  const w = Math.min(590, view.w - 48);
-  const x = view.w < 760 ? (view.w - w) / 2 : 22; // left card: courier stays visible centre-frame
+  const w = Math.min(500, view.w - 48);
+  const x = view.w < 760 ? (view.w - w) / 2 : 18; // left card: courier stays visible centre-frame
   ctx.font = "20px Georgia, serif";
   const words = dialogue.lines[dialogue.index].split(" ");
   const lines = [];

@@ -35,7 +35,7 @@ export function drawCourier(ctx, view, player, time, camera) {
   ctx.fillStyle = `rgba(60,38,20,${0.34 - Math.min(0.2, lift / 600)})`;
   ctx.fill();
 
-  if (player.boosting) drawSpeedLines(ctx, view, player, time);
+  if (player.boosting || Math.abs(player.speed) > 780) drawSpeedLines(ctx, view, player, time);
   drawDust(ctx, view, player, time, cx, groundY);
 
   ctx.save();
@@ -408,25 +408,27 @@ function drawDust(ctx, view, player, time, cx, groundY) {
     const side = i % 2 ? 1 : -1;
     const x = cx + side * (36 + phase * 190) + Math.sin(i * 7.3) * 22;
     const y = groundY - 16 - phase * 66;
-    const r = 7 + phase * 30;
+    const r = 5 + phase * 20;
     ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fillStyle = `rgba(238,214,170,${0.34 * (1 - phase) * speedShare})`;
+    ctx.ellipse(x, y, r * 1.7, r * 0.55, 0, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(238,214,170,${0.26 * (1 - phase) * speedShare})`;
     ctx.fill();
   }
 }
 
 function drawSpeedLines(ctx, view, player, time) {
-  ctx.strokeStyle = "rgba(255,246,225,0.34)";
-  ctx.lineWidth = 2.4;
-  for (let i = 0; i < 34; i++) {
+  const rush = Math.min(1, Math.abs(player.speed) / 850);
+  ctx.strokeStyle = "rgba(255,246,225,0.5)";
+  ctx.lineWidth = 2.8;
+  ctx.lineCap = "round";
+  for (let i = 0; i < 46; i++) {
     const phase = (time * 1.9 + i * 0.291) % 1;
-    const angle = (i / 34) * Math.PI * 2;
+    const angle = (i / 46) * Math.PI * 2;
     const inner = 0.34 + phase * 0.34;
     const outer = inner + 0.05 + phase * 0.09;
     const cx = view.w / 2;
     const cy = view.h * 0.52;
-    ctx.globalAlpha = (1 - phase) * 0.75;
+    ctx.globalAlpha = (1 - phase) * (0.45 + rush * 0.5);
     ctx.beginPath();
     ctx.moveTo(cx + Math.cos(angle) * view.w * inner, cy + Math.sin(angle) * view.h * inner);
     ctx.lineTo(cx + Math.cos(angle) * view.w * outer, cy + Math.sin(angle) * view.h * outer);

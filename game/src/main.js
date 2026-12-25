@@ -20,11 +20,11 @@ function resize() {
 window.addEventListener("resize", resize);
 resize();
 
-// Spawn on Saltport's south-west edge, facing the town and its beacon, so
-// Mira's opening card and the villagers share the first frame (verified by
-// projection: Mira ~1.2 scale at 1280x800, Old Tam nearer with name plate).
+// Spawn south-west of Saltport, far enough back that the houses frame
+// the courier instead of filling the first screen, facing the town and
+// its beacon with Old Tam in frame. Mira's parcel is already aboard.
 const player = {
-  x: -560, z: -260, heading: 0.72, speed: 0, lean: 0,
+  x: -740, z: -465, heading: 0.74, speed: 0, lean: 0,
   altitude: 0, climb: 0, energy: 100, boosting: false,
   mode: "ride", carrying: true,
 };
@@ -38,7 +38,7 @@ const state = {
   firstLightAt: null,
   targetBeacon: 0,
   target: BEACONS[0],
-  questText: "Deliver the parcel to Saltport Beacon — press E there.",
+  questText: "Deliver to Saltport Beacon — E there.",
   shards: 0,
   elapsed: 0,
   mapOpen: false,
@@ -331,7 +331,7 @@ function updateQuest(dt, time) {
         state.phase = "pickup";
         state.targetBeacon = next;
         state.target = TOWNS[state.pickupTown];
-        state.questText = `Pick up the next parcel in ${TOWNS[state.pickupTown].name} — press E there.`;
+        state.questText = `Pick up the parcel in ${TOWNS[state.pickupTown].name} — E there.`;
         startDialogue(beacon.keeper, [
           beacon.litLine,
           `${TOWNS[state.pickupTown].local} in ${TOWNS[state.pickupTown].name} holds the next parcel. ${state.litCount} of 7 burning.`,
@@ -347,7 +347,7 @@ function updateQuest(dt, time) {
       state.phase = "deliver";
       const beacon = BEACONS[state.targetBeacon];
       state.target = beacon;
-      state.questText = `Deliver the parcel to ${beacon.name} — press E there.`;
+      state.questText = `Deliver to ${beacon.name} — E there.`;
       state.banner = `Parcel aboard → ${beacon.name}`;
       state.bannerUntil = time + 2.6;
       playPickup();
@@ -471,12 +471,12 @@ if ("ontouchstart" in window || navigator.maxTouchPoints > 0) {
 // the game exactly as it plays, NPCs included.
 function stageShot(shot) {
   if (shot === "1") {
-    Object.assign(player, { x: -560, z: -260, speed: 0, mode: "ride", carrying: true });
-    player.heading = 0.72;
+    Object.assign(player, { x: -740, z: -465, speed: 0, mode: "ride", carrying: true });
+    player.heading = 0.74;
     state.litCount = 0;
     state.targetBeacon = 0;
     state.target = BEACONS[0];
-    state.questText = "Deliver the parcel to Saltport Beacon — press E there.";
+    state.questText = "Deliver to Saltport Beacon — E there.";
     state.elapsed = 0;
     state.shards = 0;
     state.banner = "";
@@ -487,8 +487,8 @@ function stageShot(shot) {
     state.dialogueUntil = Infinity; // hold the card for the photograph
   } else if (shot === "2") {
     // Codex-verified framing: Canyon Camp villagers in frame, unblocked.
-    Object.assign(player, { x: 1150, z: 1010, speed: 840, mode: "ride", carrying: true, energy: 72, boosting: true });
-    player.heading = 1.05;
+    Object.assign(player, { x: 940, z: 800, speed: 840, mode: "ride", carrying: true, energy: 72, boosting: true });
+    player.heading = 0.98;
     player.lean = 0.5;
     state.lit[0] = true;
     state.litCount = 1;
@@ -502,7 +502,7 @@ function stageShot(shot) {
     keys.add("shift");
   } else if (shot === "3") {
     // Codex-verified framing: Sella and Keeper Lume above the bottom HUD.
-    Object.assign(player, { x: -1800, z: 600, speed: 710, mode: "glide", altitude: 270, carrying: true, energy: 58 });
+    Object.assign(player, { x: -1920, z: 430, speed: 710, mode: "glide", altitude: 290, carrying: true, energy: 58 });
     player.heading = bearingTo(player.x, player.z, BEACONS[2].x, BEACONS[2].z);
     state.lit[0] = state.lit[1] = true;
     state.litCount = 2;
@@ -523,7 +523,7 @@ function stageShot(shot) {
     state.litCount = 3;
     state.targetBeacon = 3;
     state.target = BEACONS[3];
-    state.questText = "Deliver the parcel to Crystal Field Beacon.";
+    state.questText = "Deliver to Crystal Field Beacon — E there.";
     state.elapsed = 402;
     state.shards = 14;
     state.mapOpen = true;

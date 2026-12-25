@@ -7,9 +7,9 @@ import { BEACONS, TOWNS, ROAD, SCENERY, SHARDS, HOUSES, VILLAGERS, npcPosition, 
 // Neighbouring tones stay close together: wide jumps between cells read
 // as a checkerboard in the foreground instead of sunlit ground.
 const ZONE_GROUND = {
-  salt: ["#eadbb8", "#e7d6b0", "#eee0bf"],
-  canyon: ["#dba671", "#d69f68", "#e2ad79"],
-  lake: ["#bfe3dd", "#b5dcd6", "#cbe9e2"],
+  salt: ["#eadbb8", "#e8d8b4", "#ecdcba"],
+  canyon: ["#dba671", "#d8a26c", "#dea977"],
+  lake: ["#bcdeda", "#badbd7", "#bee0da"],
   crystal: ["#cfc4e8", "#c6b9e2", "#d8cdee"],
   dune: ["#ecc98d", "#e8c383", "#f0d198"],
   farm: ["#b9cf8e", "#b0c785", "#c2d696"],
@@ -18,9 +18,9 @@ const ZONE_GROUND = {
 // Dusk counterparts of the ground palette: before any beacon burns the vale
 // is cold blue-grey; each lit beacon warms the ground toward ZONE_GROUND.
 const ZONE_GROUND_DUSK = {
-  salt: ["#b9b3a4", "#b2ab9c", "#c0baa9"],
+  salt: ["#b9b3a4", "#b6b0a1", "#bcb6a7"],
   canyon: ["#a98a76", "#a1816e", "#b2917d"],
-  lake: ["#93aeb4", "#8ba6ac", "#9db6ba"],
+  lake: ["#95b0b5", "#93aeb3", "#97b2b6"],
   crystal: ["#a49dbd", "#9c95b4", "#aca5c4"],
   dune: ["#bda888", "#b5a07f", "#c5b090"],
   farm: ["#93a37e", "#8b9b76", "#9cab86"],
@@ -273,17 +273,43 @@ export function drawGround(ctx, view, camera, player, state) {
   for (const item of cells) {
     const palette = groundPalettes(warm)[item.zone];
     polygon(ctx, item.corners, palette[Math.floor(item.tone * 3) % 3]);
-    if (item.zone === "lake") {
-      ctx.strokeStyle = "rgba(255,255,255,0.35)";
-      ctx.lineWidth = 1.4;
+    if (item.zone === "lake" && item.tone > 0.66) {
+      // Sparse faint glints, not a tiled grid over the whole lake.
+      ctx.strokeStyle = "rgba(255,255,255,0.16)";
+      ctx.lineWidth = 1.1;
       ctx.beginPath();
       ctx.moveTo(item.corners[0].x, item.corners[0].y);
       ctx.lineTo(item.corners[2].x, item.corners[2].y);
       ctx.stroke();
     }
   }
+  // Distant tree/rock silhouettes scattered through the horizon band,
+  // parallaxing with heading, so the far plain has a middle layer.
+  for (let i = 0; i < 54; i++) {
+    const sx = ((i * 331 - camera.heading * 900) % (view.w + 240) + view.w + 240) % (view.w + 240) - 120;
+    const sy = view.horizon + 8 + ((i * 37) % 46);
+    const ss = 0.3 + (sy - view.horizon) / 60;
+    ctx.fillStyle = `rgba(96,104,84,${0.1 + ss * 0.16})`;
+    if (i % 3 === 0) {
+      ctx.beginPath();
+      ctx.ellipse(sx, sy, 13 * ss, 5 * ss, 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.beginPath();
+      ctx.arc(sx, sy - 9 * ss, 8 * ss, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillRect(sx - 1.4 * ss, sy - 9 * ss, 2.8 * ss, 9 * ss);
+    }
+  }
   drawRoad(ctx, view, camera, player);
   drawGroundDetail(ctx, view, camera, player);
+  // Warm haze pooling under the horizon so the far plain melts into the
+  // sky instead of ending in a hard empty sand band.
+  const pool = ctx.createLinearGradient(0, view.horizon, 0, view.horizon + view.h * 0.2);
+  pool.addColorStop(0, `rgba(255,222,175,${lerp(0.2, 0.34, warm).toFixed(3)})`);
+  pool.addColorStop(1, "rgba(255,222,175,0)");
+  ctx.fillStyle = pool;
+  ctx.fillRect(0, view.horizon, view.w, view.h * 0.2);
 }
 
 // Foreground texture: deterministic tufts, pebbles, flower dots and worn
@@ -291,8 +317,8 @@ export function drawGround(ctx, view, camera, player, state) {
 // camera is never a flat checkerboard of empty cells. Points are hashed
 // from their grid cell, so the same patch of vale always looks the same.
 function drawGroundDetail(ctx, view, camera, player) {
-  const step = 125;
-  const radius = 1250;
+  const step = 140;
+  const radius = 1850;
   const items = [];
   const startX = Math.floor((player.x - radius) / step) * step;
   const startZ = Math.floor((player.z - radius) / step) * step;
@@ -424,14 +450,16 @@ export function drawWorldObjects(ctx, view, camera, player, state, time) {
   for (const item of SCENERY) {
     if (!nearSq(item.x, item.z, farSq)) continue;
     const p = camera.project(item.x, 0, item.z, view);
-    if (p && p.x > -160 && p.x < view.w + 160) {
+    if (p && p.depth > 520 && p.x > -160 && p.x < view.w + 160) {
       drawables.push({ depth: p.depth, draw: () => drawSceneryItem(ctx, item, p, time) });
     }
   }
   for (const house of HOUSES) {
     if (!nearSq(house.x, house.z, farSq)) continue;
     const p = camera.project(house.x, 0, house.z, view);
-    if (p) drawables.push({ depth: p.depth, draw: () => drawHouse(ctx, view, camera, house) });
+    // Houses nearer than this are beside/behind the courier; painting
+    // them faded produced ghost walls and floating windows in frame.
+    if (p && p.depth > 500) drawables.push({ depth: p.depth, draw: () => drawHouse(ctx, view, camera, house) });
   }
   for (const town of TOWNS) {
     const p = camera.project(town.x, 235, town.z, view);
@@ -458,8 +486,12 @@ export function drawWorldObjects(ctx, view, camera, player, state, time) {
     const dz = pos.z - player.z;
     const distSq = dx * dx + dz * dz;
     if (distSq > farSq) continue;
-    if (distSq < speakerDistSq) { speaker = npc; speakerDistSq = distSq; }
     const p = camera.project(pos.x, 0, pos.z, view);
+    // Only someone actually in frame can be the speaker; a keeper
+    // behind the camera used to steal the bubble from the town ahead.
+    if (p && p.depth > 400 && p.x > 50 && p.x < view.w - 50 && distSq < speakerDistSq) {
+      speaker = npc; speakerDistSq = distSq;
+    }
     if (p && p.x > -120 && p.x < view.w + 120) {
       drawables.push({
         depth: p.depth,
@@ -476,10 +508,23 @@ export function drawWorldObjects(ctx, view, camera, player, state, time) {
   }
   drawables.sort((a, b) => b.depth - a.depth);
   for (const item of drawables) {
-    ctx.globalAlpha = Math.max(0, Math.min(1, (item.depth - 150) / 230));
+    ctx.globalAlpha = Math.max(0, Math.min(1, (item.depth - 360) / 130));
     item.draw();
   }
   ctx.globalAlpha = 1;
+  // Speaker name/bubble as an overlay: depth-sorted with the houses, a
+  // bubble behind a roofline vanished exactly when it mattered.
+  if (speaker) {
+    const pos = npcPosition(speaker, time);
+    const p = camera.project(pos.x, 0, pos.z, view);
+    if (p && p.scale > 0.16 && p.y < view.h - 96) {
+      const s = p.scale * (speaker.child ? 0.72 : 1);
+      drawPlaceLabel(ctx, { x: p.x, y: p.y - 74 * s }, speaker.name, "#fff2d8");
+      if (p.scale > 0.34 && !state.dialogue) {
+        drawSpeechBubble(ctx, p.x, p.y - 96 * s, speaker.line);
+      }
+    }
+  }
 }
 
 function shadow(ctx, p, width) {
@@ -518,12 +563,14 @@ function drawSceneryItem(ctx, item, p, time) {
       ], "rgba(255,255,255,0.45)");
     }
   } else if (item.kind === "tree") {
-    // ~120 units at size 1 (was 143): about two couriers, below roofline.
+    // ~120 units at size 1: about two couriers, below roofline. Cap the
+    // scatter size so a near-camera tree never towers over the houses.
+    const ts = p.scale * Math.min(item.size, 1.12);
     ctx.fillStyle = "#6d4a2f";
-    ctx.fillRect(-4 * s, -40 * s, 8 * s, 40 * s);
+    ctx.fillRect(-4 * ts, -40 * ts, 8 * ts, 40 * ts);
     for (const [y, r, color] of [[-54, 34, "#4d7c43"], [-80, 26, "#5d8f4e"], [-102, 18, "#6fa35a"]]) {
       ctx.beginPath();
-      ctx.arc(0, y * s, r * s, 0, Math.PI * 2);
+      ctx.arc(0, y * ts, r * ts, 0, Math.PI * 2);
       ctx.fillStyle = color;
       ctx.fill();
     }
@@ -628,17 +675,28 @@ function drawHouse(ctx, view, camera, house) {
     // Chimney with a lazy smoke curl, door, and warm window lanterns.
     ctx.fillStyle = "#8a6a52";
     ctx.fillRect(ridgeA.x + 18*hs, ridgeA.y - 30*hs, 13*hs, 34*hs);
-    ctx.fillStyle = "rgba(255,244,226,0.34)";
-    for (let i=0;i<3;i++){ ctx.beginPath(); ctx.arc(ridgeA.x+(24+i*9)*hs, ridgeA.y-(38+i*15)*hs, (7+i*4)*hs, 0, Math.PI*2); ctx.fill(); }
+    for (let i=0;i<4;i++){
+      ctx.fillStyle = `rgba(255,244,226,${0.2 - i*0.04})`;
+      ctx.beginPath();
+      ctx.ellipse(ridgeA.x+(24+i*8)*hs, ridgeA.y-(36+i*11)*hs, (4.5+i*2.2)*hs, (3+i*1.5)*hs, 0, 0, Math.PI*2);
+      ctx.fill();
+    }
     ctx.fillStyle = "#6b4a30";
-    // Door 58 units tall: just under one courier (~63), footed on the ground.
-    ctx.fillRect(top[2].x - 58*hs, top[2].y + (house.h - 58)*hs, 24*hs, 58*hs);
+    // Door 58 units tall: just under one courier (~63), footed on the
+    // ground and interpolated onto the wall face so it never floats
+    // beside the house at glancing angles.
+    const doorX = top[2].x + (top[3].x - top[2].x) * 0.16;
+    const doorTopY = top[2].y + (top[3].y - top[2].y) * 0.16;
+    ctx.fillRect(doorX, doorTopY + (house.h - 58)*hs, 24*hs, 58*hs);
   }
-  if (hs > 0.05) {
+  if (hs > 0.05 && hs < 1.35) {
     // Arched warm windows: a glowing pane with a sill and a soft halo.
     // (The old flat rectangle with cross mullions read as a "+" sign.)
     const s = hs;
-    for (const [wx, wy] of [[top[1].x - 18 * s, top[1].y + 24 * s], [top[2].x - 36 * s, top[2].y + 28 * s]]) {
+    for (const [wx, wy] of [
+      [top[1].x + (top[2].x - top[1].x) * 0.38 - 10 * s, top[1].y + (top[2].y - top[1].y) * 0.38 + 26 * s],
+      [top[2].x + (top[3].x - top[2].x) * 0.42 - 10 * s, top[2].y + (top[3].y - top[2].y) * 0.42 + 26 * s],
+    ]) {
       const ww = 19 * s;
       const wh = 27 * s;
       if (house.lit) {
@@ -892,20 +950,13 @@ function drawVillager(ctx, npc, pos, p, time, isSpeaker, state) {
   ctx.fillRect(lx - 4.6 * s, ly + 4 * s, 9.2 * s, 2.6 * s);
   ctx.restore();
 
-  // Name plate for the nearest neighbour; bubble when close enough to talk.
-  // Skip both when the speaker is at the very bottom edge — the plate and
-  // bubble would slide under the controls hint / touch buttons.
-  if (isSpeaker && p.scale > 0.16 && p.y < ctx.canvas.height - 96) {
-    drawPlaceLabel(ctx, { x: p.x, y: p.y - 74 * s }, npc.name, "#fff2d8");
-    if (p.scale > 0.34 && !state.dialogue) {
-      drawSpeechBubble(ctx, p.x, p.y - 96 * s, npc.line);
-    }
-  }
+  // Name plate + speech bubble are drawn as an overlay in
+  // drawWorldObjects so roofs never swallow them.
 }
 
 function drawSpeechBubble(ctx, cx, bottomY, text) {
-  ctx.font = "600 15px Georgia, serif";
-  const maxW = ctx.canvas.width > 760 ? 300 : 230; // phones: leave room for the minimap
+  ctx.font = "600 14px Georgia, serif";
+  const maxW = ctx.canvas.width > 760 ? 242 : 220; // phones: leave room for the minimap
   const words = text.split(" ");
   const lines = [];
   let line = "";
@@ -918,8 +969,8 @@ function drawSpeechBubble(ctx, cx, bottomY, text) {
   }
   if (line) lines.push(line);
   const w = Math.min(maxW, Math.max(...lines.map((l) => ctx.measureText(l).width)) + 30);
-  const h = lines.length * 20 + 18;
-  const rightLimit = ctx.canvas.width > 760 ? ctx.canvas.width - w - 238 : ctx.canvas.width - w - 148; // clear of the minimap
+  const h = lines.length * 19 + 16;
+  const rightLimit = ctx.canvas.width > 760 ? ctx.canvas.width - w - 188 : ctx.canvas.width - w - 140; // clear of the minimap
   const x = Math.max(10, Math.min(cx - w / 2, rightLimit));
   const y = bottomY - h;
   ctx.beginPath();
@@ -938,5 +989,5 @@ function drawSpeechBubble(ctx, cx, bottomY, text) {
   ctx.fill();
   ctx.fillStyle = "#4a3820";
   ctx.textAlign = "center";
-  lines.forEach((l, i) => ctx.fillText(l, x + w / 2, y + 26 + i * 20));
+  lines.forEach((l, i) => ctx.fillText(l, x + w / 2, y + 24 + i * 19));
 }
