@@ -400,7 +400,7 @@ function drawDialogue(ctx, view, dialogue) {
     } else line = trial;
   }
   if (line) lines.push(line);
-  const h = 62 + lines.length * 27;
+  const h = 82 + lines.length * 27;
   const y = view.h - (view.w < 760 ? 196 : 66) - h; // above two-row touch buttons
   panel(ctx, x, y, w, h, 18);
   ctx.textAlign = "left";
