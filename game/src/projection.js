@@ -8,9 +8,22 @@ export class ChaseCamera {
     this.x = 0;
     this.z = 0;
     this.height = 150;
-    this.heading = 0;
+    this._heading = 0;
+    this._sin = 0;
+    this._cos = 1;
     this.fov = 1; // widens under boost, narrows in a glide
     this.shake = 0;
+    this.bob = 0;
+  }
+
+  // Cache sin/cos of the heading: project/projectGround run thousands of
+  // times per frame (the ground pass alone is ~7,600 calls), so recomputing
+  // trig per point is pure waste. Behaviour is identical.
+  get heading() { return this._heading; }
+  set heading(value) {
+    this._heading = value;
+    this._sin = Math.sin(value);
+    this._cos = Math.cos(value);
   }
 
   follow(player, dt, time) {
@@ -36,8 +49,8 @@ export class ChaseCamera {
   project(x, y, z, view) {
     const dx = x - this.x;
     const dz = z - this.z;
-    const sin = Math.sin(this.heading);
-    const cos = Math.cos(this.heading);
+    const sin = this._sin;
+    const cos = this._cos;
     const depth = dx * sin + dz * cos;
     if (depth < 24) return null;
     const side = dx * cos - dz * sin;
@@ -57,8 +70,8 @@ export class ChaseCamera {
   projectGround(x, z, view) {
     const dx = x - this.x;
     const dz = z - this.z;
-    const sin = Math.sin(this.heading);
-    const cos = Math.cos(this.heading);
+    const sin = this._sin;
+    const cos = this._cos;
     const depth = Math.max(46, dx * sin + dz * cos);
     const side = dx * cos - dz * sin;
     const focal = view.h * 1.12 * this.fov;

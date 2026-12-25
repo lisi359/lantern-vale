@@ -18,13 +18,34 @@ function panel(ctx, x, y, w, h, radius = 16) {
   ctx.stroke();
 }
 
+// Narrow screens (phones): the fixed 478px quest card overflowed a 390px
+// viewport and collided with the status card. Scale the top cards down and
+// stack status under quest; desktop layout is untouched.
+function scaled(ctx, anchorX, anchorY, scale, origX, origY, draw) {
+  ctx.save();
+  ctx.translate(anchorX, anchorY);
+  ctx.scale(scale, scale);
+  ctx.translate(-origX, -origY);
+  draw();
+  ctx.restore();
+}
+
 export function drawHud(ctx, view, player, state, camera, time) {
-  drawQuestCard(ctx, view, player, state);
-  drawStatusCard(ctx, view, player, state);
-  drawCompass(ctx, view, player, state);
+  const narrow = view.w < 760;
+  if (narrow) {
+    const s = Math.min(0.62, (view.w - 20) / 478);
+    scaled(ctx, 10, 10, s, 22, 20, () => drawQuestCard(ctx, view, player, state));
+    scaled(ctx, view.w - 10, 10 + 104 * s + 8, s, view.w - 22, 20,
+      () => drawStatusCard(ctx, view, player, state));
+    // Compass is dropped on phones; the target marker still shows distance.
+  } else {
+    drawQuestCard(ctx, view, player, state);
+    drawStatusCard(ctx, view, player, state);
+    drawCompass(ctx, view, player, state);
+  }
   drawMinimap(ctx, view, player, state);
   drawTargetMarker(ctx, view, player, state, camera, time);
-  drawControlsHint(ctx, view, player);
+  if (!narrow) drawControlsHint(ctx, view, player);
   if (state.banner && time < state.bannerUntil) drawBanner(ctx, view, state.banner);
   if (state.hint && !state.dialogue) drawHint(ctx, view, state.hint);
   if (state.dialogue) drawDialogue(ctx, view, state.dialogue);
@@ -213,8 +234,10 @@ function drawMapContents(ctx, box, player, state, detailed) {
 }
 
 function drawMinimap(ctx, view, player, state) {
-  const size = 196;
-  const box = { x: view.w - size - 22, y: view.h - size - 22, w: size, h: size };
+  const narrow = view.w < 760;
+  const size = narrow ? 112 : 196;
+  // On phones sit above the touch buttons instead of under the RIDE pad.
+  const box = { x: view.w - size - 22, y: view.h - size - (narrow ? 156 : 22), w: size, h: size };
   panel(ctx, box.x - 8, box.y - 34, size + 16, size + 42, 18);
   ctx.textAlign = "left";
   ctx.fillStyle = "#ffe9a8";
@@ -226,15 +249,16 @@ function drawMinimap(ctx, view, player, state) {
 function drawFullMap(ctx, view, player, state) {
   ctx.fillStyle = "rgba(16,20,40,0.55)";
   ctx.fillRect(0, 0, view.w, view.h);
-  const size = Math.min(view.w * 0.62, view.h * 0.82);
+  const narrow = view.w < 760;
+  const size = Math.min(view.w * (narrow ? 0.86 : 0.62), view.h * 0.82);
   const box = { x: (view.w - size) / 2, y: (view.h - size) / 2 + 24, w: size, h: size };
   panel(ctx, box.x - 22, box.y - 74, size + 44, size + 104, 24);
   ctx.textAlign = "center";
   ctx.fillStyle = "#ffd166";
-  ctx.font = "700 32px Georgia, serif";
+  ctx.font = `700 ${narrow ? 23 : 32}px Georgia, serif`;
   ctx.fillText("The Vale of the Skyring", view.w / 2, box.y - 34);
   ctx.fillStyle = "#f4ecd8";
-  ctx.font = "17px Georgia, serif";
+  ctx.font = `${narrow ? 13 : 17}px Georgia, serif`;
   ctx.fillText("Seven beacons, six towns, one light road. Press M to ride on.", view.w / 2, box.y - 8);
   drawMapContents(ctx, box, player, state, true);
 }
@@ -288,7 +312,7 @@ function drawControlsHint(ctx, view, player) {
 
 function drawBanner(ctx, view, text) {
   ctx.textAlign = "center";
-  ctx.font = "700 44px Georgia, serif";
+  ctx.font = `700 ${view.w < 760 ? 27 : 44}px Georgia, serif`;
   const w = ctx.measureText(text).width + 70;
   panel(ctx, (view.w - w) / 2, view.h * 0.2, w, 74, 20);
   ctx.fillStyle = "#ffe9a8";
@@ -296,20 +320,21 @@ function drawBanner(ctx, view, text) {
 }
 
 function drawHint(ctx, view, text) {
+  const lift = view.w < 760 ? 84 : 0; // clear the touch buttons on phones
   ctx.font = "18px Georgia, serif";
-  const w = Math.min(view.w * 0.72, ctx.measureText(text).width + 48);
-  panel(ctx, (view.w - w) / 2, view.h - 122, w, 48, 16);
+  const w = Math.min(view.w * 0.92, ctx.measureText(text).width + 48);
+  panel(ctx, (view.w - w) / 2, view.h - 122 - lift, w, 48, 16);
   ctx.textAlign = "center";
   ctx.fillStyle = "#fff2d8";
-  ctx.fillText(text, view.w / 2, view.h - 92);
+  ctx.fillText(text, view.w / 2, view.h - 92 - lift);
 }
 
 function drawVictory(ctx, view, state) {
-  const w = 620;
+  const w = Math.min(620, view.w - 32);
   panel(ctx, (view.w - w) / 2, view.h * 0.24, w, 190, 24);
   ctx.textAlign = "center";
   ctx.fillStyle = "#ffd166";
-  ctx.font = "700 46px Georgia, serif";
+  ctx.font = `700 ${view.w < 760 ? 29 : 46}px Georgia, serif`;
   ctx.fillText("✦ The Skyring Answers ✦", view.w / 2, view.h * 0.24 + 66);
   ctx.fillStyle = "#f4ecd8";
   ctx.font = "21px Georgia, serif";
@@ -337,7 +362,7 @@ function drawDialogue(ctx, view, dialogue) {
   }
   if (line) lines.push(line);
   const h = 62 + lines.length * 27;
-  const y = view.h - 66 - h;
+  const y = view.h - (view.w < 760 ? 150 : 66) - h; // above touch buttons
   panel(ctx, x, y, w, h, 18);
   ctx.textAlign = "left";
   ctx.fillStyle = "#ffd166";

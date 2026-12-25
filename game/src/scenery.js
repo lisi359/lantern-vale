@@ -341,16 +341,23 @@ function drawRoad(ctx, view, camera, player) {
 
 export function drawWorldObjects(ctx, view, camera, player, state, time) {
   const drawables = [];
+  // Squared-distance culling: this runs over ~950 scenery items every
+  // frame, so avoid Math.hypot in the hot loop.
+  const farSq = 2350 * 2350;
+  const nearSq = (x, z, limitSq) => {
+    const dx = x - player.x;
+    const dz = z - player.z;
+    return dx * dx + dz * dz <= limitSq;
+  };
   for (const item of SCENERY) {
-    const dist = Math.hypot(item.x - player.x, item.z - player.z);
-    if (dist > 2350) continue;
+    if (!nearSq(item.x, item.z, farSq)) continue;
     const p = camera.project(item.x, 0, item.z, view);
     if (p && p.x > -160 && p.x < view.w + 160) {
       drawables.push({ depth: p.depth, draw: () => drawSceneryItem(ctx, item, p, time) });
     }
   }
   for (const house of HOUSES) {
-    if (Math.hypot(house.x - player.x, house.z - player.z) > 2350) continue;
+    if (!nearSq(house.x, house.z, farSq)) continue;
     const p = camera.project(house.x, 0, house.z, view);
     if (p) drawables.push({ depth: p.depth, draw: () => drawHouse(ctx, view, camera, house) });
   }
@@ -372,12 +379,14 @@ export function drawWorldObjects(ctx, view, camera, player, state, time) {
   // neighbour can stand in front of her own door. Only the nearest one
   // speaks, so bubbles never stack into clutter.
   let speaker = null;
-  let speakerDist = 620;
+  let speakerDistSq = 620 * 620;
   for (const npc of VILLAGERS) {
     const pos = npcPosition(npc, time);
-    const dist = Math.hypot(pos.x - player.x, pos.z - player.z);
-    if (dist > 2350) continue;
-    if (dist < speakerDist) { speaker = npc; speakerDist = dist; }
+    const dx = pos.x - player.x;
+    const dz = pos.z - player.z;
+    const distSq = dx * dx + dz * dz;
+    if (distSq > farSq) continue;
+    if (distSq < speakerDistSq) { speaker = npc; speakerDistSq = distSq; }
     const p = camera.project(pos.x, 0, pos.z, view);
     if (p && p.x > -120 && p.x < view.w + 120) {
       drawables.push({
@@ -388,7 +397,7 @@ export function drawWorldObjects(ctx, view, camera, player, state, time) {
   }
   for (const shard of SHARDS) {
     if (shard.taken) continue;
-    if (Math.hypot(shard.x - player.x, shard.z - player.z) > 1500) continue;
+    if (!nearSq(shard.x, shard.z, 1500 * 1500)) continue;
     const bob = 46 + Math.sin(time * 2.4 + shard.bob) * 12;
     const p = camera.project(shard.x, bob, shard.z, view);
     if (p) drawables.push({ depth: p.depth, draw: () => drawShard(ctx, p, time + shard.bob) });

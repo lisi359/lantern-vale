@@ -20,8 +20,11 @@ function resize() {
 window.addEventListener("resize", resize);
 resize();
 
+// Spawn on Saltport's south-west edge, facing the town and its beacon, so
+// Mira's opening card and the villagers share the first frame (verified by
+// projection: Mira ~1.2 scale at 1280x800, Old Tam nearer with name plate).
 const player = {
-  x: -640, z: -430, heading: 0.72, speed: 0, lean: 0,
+  x: -560, z: -260, heading: 0.72, speed: 0, lean: 0,
   altitude: 0, climb: 0, energy: 100, boosting: false,
   mode: "ride", carrying: true,
 };
@@ -411,24 +414,29 @@ if ("ontouchstart" in window || navigator.maxTouchPoints > 0) {
 }
 
 // Screenshot staging: ?shot=1..4 places the courier in real game states —
-// cover ride, canyon boost, lake glide and the route map — so the maker
-// can photograph the game exactly as it plays.
+// opening in Saltport with Mira and the villagers, canyon boost past
+// Canyon Camp, lake glide and the route map — so the maker can photograph
+// the game exactly as it plays, NPCs included.
 function stageShot(shot) {
   if (shot === "1") {
-    Object.assign(player, { x: 545, z: 805, speed: 470, mode: "ride", carrying: true });
-    player.heading = bearingTo(player.x, player.z, BEACONS[1].x, BEACONS[1].z);
-    state.lit[0] = true;
-    state.litCount = 1;
-    state.targetBeacon = 1;
-    state.target = BEACONS[1];
-    state.questText = "Deliver the parcel to Canyon Gate Beacon — E there.";
-    state.elapsed = 96;
-    state.shards = 4;
+    Object.assign(player, { x: -560, z: -260, speed: 0, mode: "ride", carrying: true });
+    player.heading = 0.72;
+    state.litCount = 0;
+    state.targetBeacon = 0;
+    state.target = BEACONS[0];
+    state.questText = "Deliver the parcel to Saltport Beacon — press E there.";
+    state.elapsed = 0;
+    state.shards = 0;
     state.banner = "";
-    keys.add("w");
+    startDialogue("Mira of Saltport", [
+      "Courier! Seven beacons dark, and the ring gone quiet. This parcel wakes the first one.",
+      "Ride any road you like — boost the narrows, glide the lake. E delivers. Go bring us the dawn.",
+    ], 0);
+    state.dialogueUntil = Infinity; // hold the card for the photograph
   } else if (shot === "2") {
-    Object.assign(player, { x: 1120, z: 960, speed: 840, mode: "ride", carrying: true, energy: 72 });
-    player.heading = bearingTo(player.x, player.z, BEACONS[1].x, BEACONS[1].z);
+    // Codex-verified framing: Canyon Camp villagers in frame, unblocked.
+    Object.assign(player, { x: 1150, z: 1010, speed: 840, mode: "ride", carrying: true, energy: 72, boosting: true });
+    player.heading = 1.05;
     player.lean = 0.5;
     state.lit[0] = true;
     state.litCount = 1;
@@ -441,8 +449,9 @@ function stageShot(shot) {
     keys.add("w");
     keys.add("shift");
   } else if (shot === "3") {
-    Object.assign(player, { x: -1020, z: 790, speed: 710, mode: "glide", altitude: 270, carrying: true, energy: 58 });
-    player.heading = bearingTo(player.x, player.z, BEACONS[2].x, BEACONS[2].z) - 0.16;
+    // Codex-verified framing: Sella and Keeper Lume above the bottom HUD.
+    Object.assign(player, { x: -1800, z: 600, speed: 710, mode: "glide", altitude: 270, carrying: true, energy: 58 });
+    player.heading = bearingTo(player.x, player.z, BEACONS[2].x, BEACONS[2].z);
     state.lit[0] = state.lit[1] = true;
     state.litCount = 2;
     state.targetBeacon = 2;
@@ -454,8 +463,10 @@ function stageShot(shot) {
     keys.add("w");
     keys.add(" ");
   } else if (shot === "4") {
-    Object.assign(player, { x: -720, z: -260, speed: 0, mode: "ride", carrying: true });
-    player.heading = 0.5;
+    // Codex-verified framing: Pip and Sana visible in the strip left of
+    // the full-map panel, so the map shot still shows a lived-in town.
+    Object.assign(player, { x: -525, z: 125, speed: 0, mode: "ride", carrying: true });
+    player.heading = 2.3;
     state.lit[0] = state.lit[1] = state.lit[2] = true;
     state.litCount = 3;
     state.targetBeacon = 3;
@@ -466,23 +477,28 @@ function stageShot(shot) {
     state.mapOpen = true;
     state.banner = "";
   }
-  state.dialogue = null;
-  camera.x = player.x - Math.sin(player.heading) * 300;
-  camera.z = player.z - Math.cos(player.heading) * 300;
+  if (shot !== "1") state.dialogue = null;
+  const back = player.mode === "glide" ? 360 : 300;
+  camera.x = player.x - Math.sin(player.heading) * back;
+  camera.z = player.z - Math.cos(player.heading) * back;
   camera.heading = player.heading;
-  camera.height = 178 + player.altitude * 0.82;
+  camera.height = 178 + player.altitude * 0.82 + Math.min(60, player.speed * 0.05);
+  camera.fov = player.boosting ? 0.82 : player.mode === "glide" ? 1.08 : 1;
 }
 
 const shot = new URLSearchParams(window.location.search).get("shot");
 if (shot) stageShot(shot);
+// Staged screenshots are frozen: no physics, no quest timers, no NPC
+// wander, so the photograph is the exact verified framing every time.
+const staged = Boolean(shot);
 
 let lastTime = performance.now();
 let clock = 0;
 function frame(now) {
   const dt = Math.min(0.05, (now - lastTime) / 1000);
   lastTime = now;
-  clock += dt;
-  if (!state.mapOpen && !state.paused) {
+  if (!staged) clock += dt;
+  if (!staged && !state.mapOpen && !state.paused) {
     updatePlayer(dt);
     updateQuest(dt, clock);
   } else {
