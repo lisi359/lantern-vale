@@ -824,7 +824,7 @@ function drawSceneryItem(ctx, item, p, time) {
 const LANDMARKS = [
   { type: "lighthouse", x: 90, z: 330 },        // Saltport
   { type: "arch", x: 1020, z: 700 },            // Canyon Camp
-  { type: "waterwheel", x: -2160, z: 760 },     // Lakeside Huts
+  { type: "waterwheel", x: -1980, z: 1180 },     // Lakeside Huts
   { type: "crystal", x: -1280, z: -420 },       // Crystal Dig
   { type: "sundial", x: 140, z: -1500 },        // Dune Post
   { type: "windmill", x: 2050, z: -620 },       // Windmill Farm
@@ -833,7 +833,7 @@ const LANDMARKS = [
 function drawLandmark(ctx, view, camera, mark, time) {
   const base = camera.project(mark.x, 0, mark.z, view);
   if (!base) return;
-  const u = Math.max(0.08, base.scale * 0.55); // screen px per world unit
+  const u = Math.min(0.62, Math.max(0.08, base.scale * 0.8)); // screen px per world unit
   const shadow = (w) => {
     ctx.fillStyle = "rgba(60,44,30,0.30)";
     ctx.beginPath();
