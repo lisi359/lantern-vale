@@ -1003,7 +1003,21 @@ function drawLandmark(ctx, view, camera, mark, time) {
     ctx.lineTo(base.x, base.y - h - 72 * u);
     ctx.lineTo(base.x + 58 * u, base.y - h);
     ctx.closePath(); ctx.fill();
-    const hubY = base.y - h + 26 * u, r = 190 * u;
+    // Door and lit windows so the tower reads as a building.
+    ctx.fillStyle = "#5d4028";
+    ctx.beginPath();
+    ctx.roundRect(base.x - 20 * u, base.y - 74 * u, 40 * u, 74 * u, 16 * u);
+    ctx.fill();
+    ctx.fillStyle = "#ffe9a8";
+    for (const wy of [-150, -240, -330]) {
+      ctx.beginPath();
+      ctx.roundRect(base.x - 16 * u, base.y + wy * u, 32 * u, 42 * u, 12 * u);
+      ctx.fill();
+      ctx.strokeStyle = "#6b4a2c";
+      ctx.lineWidth = Math.max(1.5, 4 * u);
+      ctx.stroke();
+    }
+    const hubY = base.y - h + 26 * u, r = 215 * u;
     const rot = time * (mark.type === "windmill" ? 0.5 : 0.35);
     ctx.strokeStyle = "#6b4a2c";
     ctx.lineWidth = Math.max(2, 9 * u);
@@ -1014,15 +1028,27 @@ function drawLandmark(ctx, view, camera, mark, time) {
       ctx.lineTo(base.x + Math.cos(a) * r, hubY + Math.sin(a) * r);
       ctx.stroke();
       if (mark.type === "windmill") {
-        ctx.fillStyle = "rgba(244,236,216,0.92)";
-        const px = base.x + Math.cos(a) * r * 0.62, py = hubY + Math.sin(a) * r * 0.62;
-        const tx = -Math.sin(a) * 52 * u, ty = Math.cos(a) * 52 * u;
+        ctx.fillStyle = "rgba(250,243,224,0.97)";
+        const px = base.x + Math.cos(a) * r * 0.30, py = hubY + Math.sin(a) * r * 0.30;
+        const tx = -Math.sin(a) * 74 * u, ty = Math.cos(a) * 74 * u;
         ctx.beginPath();
         ctx.moveTo(px, py);
         ctx.lineTo(base.x + Math.cos(a) * r, hubY + Math.sin(a) * r);
         ctx.lineTo(base.x + Math.cos(a) * r + tx, hubY + Math.sin(a) * r + ty);
         ctx.lineTo(px + tx, py + ty);
         ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = "#8a6844";
+        ctx.lineWidth = Math.max(1.5, 5 * u);
+        ctx.stroke();
+        // Sail lattice bars.
+        ctx.strokeStyle = "rgba(138,104,68,0.75)";
+        ctx.lineWidth = Math.max(1, 3 * u);
+        for (const t of [0.72, 0.86]) {
+          ctx.beginPath();
+          ctx.moveTo(base.x + Math.cos(a) * r * t, hubY + Math.sin(a) * r * t);
+          ctx.lineTo(base.x + Math.cos(a) * r * t + tx, hubY + Math.sin(a) * r * t + ty);
+          ctx.stroke();
+        }
       }
     }
     if (mark.type === "waterwheel") {
