@@ -104,7 +104,29 @@ function buildShards() {
 export const SHARDS = buildShards();
 
 // Houses are generated per town so Saltport reads as a port and the farm as
-// a farm, without hand-placing every wall.
+// a farm, without hand-placing every wall. Each house also draws its own
+// wall plaster and roof tile from a small palette, so a street reads as
+// neighbours who painted differently — not one house stamped seven times.
+// Wall entries are [sunlit, mid, shade] faces of the same plaster.
+const WALL_PALETTES = [
+  ["#f0e2c4", "#e2d0aa", "#cdb489"],
+  ["#f6e7d2", "#ecd7b4", "#d6ba8e"],
+  ["#e9dcc8", "#d9c6a4", "#bfa57e"],
+  ["#f3dfc0", "#e6c99e", "#cda978"],
+  ["#e6e0cc", "#d3c8a8", "#b7a67f"],
+  ["#f7ead0", "#eed3a8", "#d8b57f"],
+];
+// Roof entries are [main slope, shaded slope]; the first of each town list
+// is that town's signature colour, the rest are weathered neighbours.
+const ROOF_PALETTES = [
+  [["#c65d3b", "#a84a2d"], ["#b5563a", "#96452e"], ["#d06a42", "#ac5433"], ["#a85a44", "#8a4836"]],
+  [["#a8502f", "#8a3f24"], ["#b85c34", "#97492a"], ["#9c4a34", "#7e3b2a"], ["#c0653a", "#9c5030"]],
+  [["#3f7d8c", "#326673"], ["#4a8a94", "#3a707a"], ["#35707f", "#2a5b68"], ["#5b8f8a", "#47736f"]],
+  [["#6d5aa8", "#58488c"], ["#7a68b2", "#625394"], ["#5f519c", "#4c4180"], ["#836fae", "#6a598f"]],
+  [["#b8863b", "#976e2f"], ["#c49345", "#a17936"], ["#a87c3e", "#8a6531"], ["#bd8f52", "#9c7542"]],
+  [["#7d9b4a", "#657f3c"], ["#8aa655", "#718a45"], ["#6f8c46", "#5a7338"], ["#93a75c", "#798a4b"]],
+];
+
 export function housesFor(town, townIndex) {
   const rand = seededRandom(4000 + townIndex * 131);
   const houses = [];
@@ -123,6 +145,8 @@ export function housesFor(town, townIndex) {
       h: 88 + rand() * 52,
       rot: rand() * Math.PI,
       roofs: town.roofs,
+      wall: WALL_PALETTES[Math.floor(rand() * WALL_PALETTES.length)],
+      roof: ROOF_PALETTES[townIndex][Math.floor(rand() * ROOF_PALETTES[townIndex].length)],
       lit: rand() > 0.35,
     });
   }

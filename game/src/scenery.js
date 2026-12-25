@@ -4,13 +4,15 @@
 
 import { BEACONS, TOWNS, ROAD, SCENERY, SHARDS, HOUSES, zoneAt } from "./world.js";
 
+// Neighbouring tones stay close together: wide jumps between cells read
+// as a checkerboard in the foreground instead of sunlit ground.
 const ZONE_GROUND = {
-  salt: ["#e9dab9", "#e3d2ab", "#eee0bf"],
-  canyon: ["#daa26e", "#d1965f", "#e2ad79"],
-  lake: ["#bfe3dd", "#a8d8d2", "#d2efe8"],
-  crystal: ["#cfc4e8", "#bfb0dd", "#ddd2f2"],
-  dune: ["#ecc98d", "#e2ba76", "#f4d9a4"],
-  farm: ["#b9cf8e", "#a8c17c", "#c9dc9f"],
+  salt: ["#eadbb8", "#e7d6b0", "#eee0bf"],
+  canyon: ["#dba671", "#d69f68", "#e2ad79"],
+  lake: ["#bfe3dd", "#b5dcd6", "#cbe9e2"],
+  crystal: ["#cfc4e8", "#c6b9e2", "#d8cdee"],
+  dune: ["#ecc98d", "#e8c383", "#f0d198"],
+  farm: ["#b9cf8e", "#b0c785", "#c2d696"],
 };
 
 function polygon(ctx, points, fill) {
@@ -209,6 +211,77 @@ export function drawGround(ctx, view, camera, player) {
     }
   }
   drawRoad(ctx, view, camera, player);
+  drawGroundDetail(ctx, view, camera, player);
+}
+
+// Foreground texture: deterministic tufts, pebbles, flower dots and worn
+// earth patches scattered on a jittered grid, so the ground nearest the
+// camera is never a flat checkerboard of empty cells. Points are hashed
+// from their grid cell, so the same patch of vale always looks the same.
+function drawGroundDetail(ctx, view, camera, player) {
+  const step = 125;
+  const radius = 1250;
+  const items = [];
+  const startX = Math.floor((player.x - radius) / step) * step;
+  const startZ = Math.floor((player.z - radius) / step) * step;
+  for (let gx = startX; gx < player.x + radius; gx += step) {
+    for (let gz = startZ; gz < player.z + radius; gz += step) {
+      const hash = Math.abs(Math.sin(gx * 12.9898 + gz * 78.233) * 43758.5453) % 1;
+      const hash2 = Math.abs(Math.sin(gx * 26.651 + gz * 41.317) * 28001.8384) % 1;
+      const x = gx + hash * step;
+      const z = gz + hash2 * step;
+      if (Math.hypot(x - player.x, z - player.z) > radius) continue;
+      const p = camera.project(x, 0, z, view);
+      if (!p || p.x < -60 || p.x > view.w + 60 || p.y < view.horizon + 4) continue;
+      items.push({ p, hash, hash2, zone: zoneAt(x, z) });
+    }
+  }
+  items.sort((a, b) => b.p.depth - a.p.depth);
+  for (const { p, hash, hash2, zone } of items) {
+    const s = Math.min(2.6, p.scale);
+    if (hash < 0.34) {
+      // Worn earth patch: a soft flat ellipse hugging the ground.
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y, (20 + hash2 * 22) * s, (4.5 + hash2 * 5) * s, 0, 0, Math.PI * 2);
+      ctx.fillStyle = zone === "farm" ? "rgba(120,150,80,0.26)" : "rgba(180,140,90,0.24)";
+      ctx.fill();
+    } else if (hash < 0.68 && zone !== "lake") {
+      // Grass tuft: five blades fanning from one root.
+      ctx.strokeStyle = zone === "canyon" || zone === "dune" ? "#a8a05c" : "#6d9a52";
+      ctx.lineWidth = Math.max(1.2, 2.4 * s);
+      ctx.lineCap = "round";
+      for (let b = -2; b <= 2; b++) {
+        ctx.beginPath();
+        ctx.moveTo(p.x + b * 3.4 * s, p.y);
+        ctx.quadraticCurveTo(
+          p.x + b * 5.5 * s, p.y - 11 * s,
+          p.x + (b * 8 + (hash2 - 0.5) * 7) * s, p.y - (17 + Math.abs(b) * -2.5 + hash2 * 6) * s,
+        );
+        ctx.stroke();
+      }
+      if (hash2 > 0.72) {
+        // A few flower dots in the tuft.
+        ctx.fillStyle = hash2 > 0.88 ? "#f2a7c3" : "#ffd166";
+        for (const [fx, fy] of [[-7, -15], [2, -20], [9, -13]]) {
+          ctx.beginPath();
+          ctx.arc(p.x + fx * s, p.y + fy * s, Math.max(1.1, 2.6 * s), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    } else {
+      // Pebble cluster with a sunlit top edge.
+      for (const [ox, r] of [[-9, 6.5], [1, 8.5], [10, 5.5]]) {
+        ctx.beginPath();
+        ctx.ellipse(p.x + ox * s, p.y - r * 0.32 * s, r * s, r * 0.62 * s, 0, 0, Math.PI * 2);
+        ctx.fillStyle = zone === "crystal" ? "#a99cc4" : "#b49b78";
+        ctx.fill();
+        ctx.beginPath();
+        ctx.ellipse(p.x + (ox - 1.5) * s, p.y - r * 0.62 * s, r * 0.55 * s, r * 0.3 * s, -0.3, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(255,238,205,0.75)";
+        ctx.fill();
+      }
+    }
+  }
 }
 
 // The light road is drawn as a ribbon of glowing quads, segment by segment,
@@ -425,12 +498,32 @@ function drawHouse(ctx, view, camera, house) {
   const ridgeB = corner(0, house.h + house.w * 0.34, hd);
   if (!ridgeA || !ridgeB) return;
   shadow(ctx, base[2], house.w * base[2].scale * 0.55);
-  polygon(ctx, [base[0], base[1], top[1], top[0]], "#e8dcc4");
-  polygon(ctx, [base[1], base[2], top[2], top[1]], "#d9c8a6");
-  polygon(ctx, [base[2], base[3], top[3], top[2]], "#cbb68f");
-  polygon(ctx, [top[0], top[1], ridgeA], house.roofs);
-  polygon(ctx, [top[1], top[2], ridgeB, ridgeA], house.roofs);
-  polygon(ctx, [top[2], top[3], ridgeB], house.roofs);
+  const wall = house.wall || ["#e8dcc4", "#d9c8a6", "#cbb68f"];
+  const roof = house.roof || [house.roofs, house.roofs];
+  polygon(ctx, [base[0], base[1], top[1], top[0]], wall[0]);
+  polygon(ctx, [base[1], base[2], top[2], top[1]], wall[1]);
+  polygon(ctx, [base[2], base[3], top[3], top[2]], wall[2]);
+  // Roof tile rows on the big slope, so the colour has a surface to it.
+  polygon(ctx, [top[0], top[1], ridgeA], roof[1]);
+  polygon(ctx, [top[1], top[2], ridgeB, ridgeA], roof[0]);
+  polygon(ctx, [top[2], top[3], ridgeB], roof[1]);
+  if (top[1].scale > 0.05) {
+    ctx.strokeStyle = "rgba(70,35,20,0.22)";
+    ctx.lineWidth = Math.max(1, 2.2 * top[1].scale);
+    for (const t of [0.3, 0.55, 0.8]) {
+      ctx.beginPath();
+      ctx.moveTo(top[1].x + (ridgeA.x - top[1].x) * t, top[1].y + (ridgeA.y - top[1].y) * t);
+      ctx.lineTo(top[2].x + (ridgeB.x - top[2].x) * t, top[2].y + (ridgeB.y - top[2].y) * t);
+      ctx.stroke();
+    }
+    // Sunlit ridge cap.
+    ctx.strokeStyle = "rgba(255,230,190,0.65)";
+    ctx.lineWidth = Math.max(1.2, 3 * top[1].scale);
+    ctx.beginPath();
+    ctx.moveTo(ridgeA.x, ridgeA.y);
+    ctx.lineTo(ridgeB.x, ridgeB.y);
+    ctx.stroke();
+  }
   const hs = top[1].scale;
   if (hs > 0.035) {
     // Chimney with a lazy smoke curl, door, and warm window lanterns.
@@ -442,15 +535,59 @@ function drawHouse(ctx, view, camera, house) {
     // Door 58 units tall: just under one courier (~63), footed on the ground.
     ctx.fillRect(top[2].x - 58*hs, top[2].y + (house.h - 58)*hs, 24*hs, 58*hs);
   }
-  if (house.lit && hs > 0.05) {
+  if (hs > 0.05) {
+    // Arched warm windows: a glowing pane with a sill and a soft halo.
+    // (The old flat rectangle with cross mullions read as a "+" sign.)
     const s = hs;
-    for (const [wx,wy] of [[top[1].x-16*s, top[1].y+22*s],[top[2].x-34*s, top[2].y+26*s]]) {
-      const glow = ctx.createRadialGradient(wx+7*s, wy+9*s, 1, wx+7*s, wy+9*s, 44*s);
-      glow.addColorStop(0,"rgba(255,214,130,0.75)"); glow.addColorStop(1,"rgba(255,214,130,0)");
-      ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(wx+7*s, wy+9*s, 44*s, 0, Math.PI*2); ctx.fill();
-      ctx.fillStyle = "#ffe2a0"; ctx.fillRect(wx, wy, 17*s, 22*s);
-      ctx.fillStyle = "rgba(107,74,48,0.85)";
-      ctx.fillRect(wx+7*s, wy, 2.4*s, 22*s); ctx.fillRect(wx, wy+10*s, 17*s, 2.4*s);
+    for (const [wx, wy] of [[top[1].x - 18 * s, top[1].y + 24 * s], [top[2].x - 36 * s, top[2].y + 28 * s]]) {
+      const ww = 19 * s;
+      const wh = 27 * s;
+      if (house.lit) {
+        const glow = ctx.createRadialGradient(wx + ww / 2, wy + wh / 2, 1, wx + ww / 2, wy + wh / 2, 52 * s);
+        glow.addColorStop(0, "rgba(255,206,110,0.8)");
+        glow.addColorStop(1, "rgba(255,206,110,0)");
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(wx + ww / 2, wy + wh / 2, 52 * s, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Timber frame with an arched top.
+      ctx.beginPath();
+      ctx.moveTo(wx - 2.5 * s, wy + wh);
+      ctx.lineTo(wx - 2.5 * s, wy + ww / 2);
+      ctx.arc(wx + ww / 2, wy + ww / 2, ww / 2 + 2.5 * s, Math.PI, 0);
+      ctx.lineTo(wx + ww + 2.5 * s, wy + wh);
+      ctx.closePath();
+      ctx.fillStyle = "#6b4a30";
+      ctx.fill();
+      // Pane: warm gradient when lit, dusk glass when dark.
+      ctx.beginPath();
+      ctx.moveTo(wx, wy + wh);
+      ctx.lineTo(wx, wy + ww / 2);
+      ctx.arc(wx + ww / 2, wy + ww / 2, ww / 2, Math.PI, 0);
+      ctx.lineTo(wx + ww, wy + wh);
+      ctx.closePath();
+      if (house.lit) {
+        const pane = ctx.createLinearGradient(wx, wy, wx, wy + wh);
+        pane.addColorStop(0, "#fff3c4");
+        pane.addColorStop(0.55, "#ffd98a");
+        pane.addColorStop(1, "#f2a94e");
+        ctx.fillStyle = pane;
+      } else {
+        ctx.fillStyle = "#5d6a86";
+      }
+      ctx.fill();
+      // Curtain swag across the top of the pane, and a sill below.
+      ctx.beginPath();
+      ctx.moveTo(wx, wy + ww * 0.42);
+      ctx.quadraticCurveTo(wx + ww / 2, wy + ww * 0.95, wx + ww, wy + ww * 0.42);
+      ctx.lineTo(wx + ww, wy);
+      ctx.lineTo(wx, wy);
+      ctx.closePath();
+      ctx.fillStyle = house.lit ? "rgba(190,90,50,0.55)" : "rgba(40,46,70,0.5)";
+      ctx.fill();
+      ctx.fillStyle = "#7d5a38";
+      ctx.fillRect(wx - 4 * s, wy + wh, ww + 8 * s, 4 * s);
     }
   }
 }

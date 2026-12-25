@@ -142,14 +142,46 @@ function drawRidingCourier(ctx, player, time, speedShare) {
     ctx.moveTo(0, 6);
     ctx.lineTo(0, 68);
     ctx.stroke();
+    // Leather straps with brass buckles, and a stamped delivery label.
+    ctx.fillStyle = "#7d4f28";
+    ctx.fillRect(-31, 6, 9, 62);
+    ctx.fillRect(22, 6, 9, 62);
+    ctx.fillStyle = "#e9b558";
+    ctx.fillRect(-30, 34, 7, 9);
+    ctx.fillRect(23, 34, 7, 9);
+    ctx.fillStyle = "#fff2d8";
     ctx.beginPath();
-    ctx.ellipse(0, 47, 17, 8, -0.3, 0, Math.PI * 2);
-    ctx.strokeStyle = "#fff2d8";
-    ctx.lineWidth = 3.4;
+    ctx.roundRect(-17, 34, 34, 24, 3);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(0, 46, 11, 5.5, -0.3, 0, Math.PI * 2);
+    ctx.strokeStyle = "#c65d3b";
+    ctx.lineWidth = 2.6;
     ctx.stroke();
+    ctx.fillStyle = "#c65d3b";
+    ctx.beginPath();
+    ctx.arc(0, 46, 2.4, 0, Math.PI * 2);
+    ctx.fill();
   }
 
   drawRider(ctx, time, flutter, speedShare);
+
+  // Tail-light bar across the hull's rear, brightening under boost.
+  const tailGlow = ctx.createRadialGradient(0, 74, 2, 0, 74, 74);
+  tailGlow.addColorStop(0, player.boosting ? "rgba(255,120,80,0.85)" : "rgba(255,90,80,0.55)");
+  tailGlow.addColorStop(1, "rgba(255,90,80,0)");
+  ctx.fillStyle = tailGlow;
+  ctx.beginPath();
+  ctx.ellipse(0, 74, 74, 26, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.roundRect(-40, 66, 80, 13, 7);
+  ctx.fillStyle = player.boosting ? "#ff7a52" : "#e2543e";
+  ctx.fill();
+  ctx.beginPath();
+  ctx.roundRect(-34, 69, 68, 4, 2);
+  ctx.fillStyle = "rgba(255,230,210,0.9)";
+  ctx.fill();
 }
 
 function drawRider(ctx, time, flutter, speedShare) {
@@ -178,6 +210,31 @@ function drawRider(ctx, time, flutter, speedShare) {
   ctx.moveTo(-spread + flutter, 30 + flutter);
   ctx.quadraticCurveTo(0, 0, spread - flutter, 30 - flutter);
   ctx.stroke();
+  // Embroidered Skyring emblem on the cloak's back, hem stitching below.
+  ctx.save();
+  ctx.translate(-6, -72);
+  ctx.rotate(-0.32);
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 27, 12, 0, 0, Math.PI * 2);
+  ctx.strokeStyle = "rgba(255,217,160,0.9)";
+  ctx.lineWidth = 3.6;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 18, 7.5, 0, 0, Math.PI * 2);
+  ctx.strokeStyle = "rgba(123,224,211,0.75)";
+  ctx.lineWidth = 2.2;
+  ctx.stroke();
+  ctx.restore();
+  ctx.fillStyle = "#ffd166";
+  ctx.beginPath();
+  ctx.arc(-6, -72, 3.6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "rgba(255,217,160,0.85)";
+  for (let i = -3; i <= 3; i++) {
+    ctx.beginPath();
+    ctx.arc(i * 15 + flutter * 0.3, 16 - Math.abs(i) * 3.4, 2.6, 0, Math.PI * 2);
+    ctx.fill();
+  }
   ctx.fillStyle = "#8a5a34";
   ctx.beginPath();
   ctx.roundRect(26, -52, 40, 34, 7);
@@ -226,13 +283,35 @@ function drawRider(ctx, time, flutter, speedShare) {
   ctx.closePath();
   ctx.fillStyle = "#f2a541";
   ctx.fill();
+  // Two scarf tails streaming in the slipstream, fringed at the ends.
+  const wave = Math.sin(time * (7 + speedShare * 9)) * (5 + speedShare * 10);
   ctx.beginPath();
   ctx.moveTo(24, -126);
-  ctx.quadraticCurveTo(74 + flutter, -104, 92 + flutter * 1.6, -58 + flutter);
-  ctx.quadraticCurveTo(58, -72, 30, -104);
+  ctx.quadraticCurveTo(78 + flutter, -106 + wave, 98 + flutter * 1.7, -54 + flutter + wave);
+  ctx.quadraticCurveTo(60, -70 + wave * 0.5, 30, -104);
   ctx.closePath();
   ctx.fillStyle = "#e2703a";
   ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(-24, -124);
+  ctx.quadraticCurveTo(-66 - flutter * 0.7, -100 - wave, -80 - flutter * 1.2, -62 - flutter - wave * 0.6);
+  ctx.quadraticCurveTo(-48, -74, -28, -102);
+  ctx.closePath();
+  ctx.fillStyle = "#d9632f";
+  ctx.fill();
+  ctx.strokeStyle = "#ffd166";
+  ctx.lineWidth = 3;
+  ctx.lineCap = "round";
+  for (let i = 0; i < 4; i++) {
+    ctx.beginPath();
+    ctx.moveTo(88 + flutter * 1.55 - i * 7, -60 + flutter + wave + i * 4.5);
+    ctx.lineTo(102 + flutter * 1.8 - i * 7, -50 + flutter + wave + i * 4.5);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-72 - flutter * 1.1 + i * 6, -66 - flutter - wave * 0.6 + i * 4);
+    ctx.lineTo(-84 - flutter * 1.3 + i * 6, -56 - flutter - wave * 0.6 + i * 4);
+    ctx.stroke();
+  }
 
   // Goggles strap.
   ctx.fillStyle = "#6d4a2f";

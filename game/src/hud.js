@@ -46,26 +46,44 @@ function drawQuestCard(ctx, view, player, state) {
 }
 
 function drawStatusCard(ctx, view, player, state) {
-  const x = view.w - 252;
-  panel(ctx, x, 20, 230, 104);
+  // Title, progress dots and stats each get their own row — the dots used
+  // to sit on top of the "1 / 7" text and spill past the panel edge.
+  const x = view.w - 292;
+  panel(ctx, x, 20, 270, 128);
   ctx.textAlign = "left";
   ctx.fillStyle = "#ffe9a8";
-  ctx.font = "700 25px Georgia, serif";
-  ctx.fillText(`◆ Beacons ${state.litCount} / 7`, x + 20, 56);
-  for (let i=0;i<7;i++){ ctx.beginPath(); ctx.arc(x+166+i*11, 48, 4, 0, Math.PI*2); ctx.fillStyle = state.lit[i] ? "#ffd166" : "rgba(244,236,216,0.28)"; ctx.fill(); }
+  ctx.font = "700 29px Georgia, serif";
+  ctx.fillText(`◆ Beacons  ${state.litCount} / 7`, x + 22, 58);
+  for (let i = 0; i < 7; i++) {
+    const cx = x + 32 + i * 34;
+    ctx.beginPath();
+    ctx.arc(cx, 84, 10, 0, Math.PI * 2);
+    ctx.fillStyle = state.lit[i] ? "#ffd166" : "rgba(244,236,216,0.22)";
+    ctx.fill();
+    ctx.strokeStyle = state.lit[i] ? "#fff2d8" : "rgba(244,236,216,0.45)";
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    ctx.fillStyle = state.lit[i] ? "#4a3820" : "rgba(244,236,216,0.8)";
+    ctx.font = "700 12px Georgia, serif";
+    ctx.textAlign = "center";
+    ctx.fillText(String(i + 1), cx, 88);
+  }
+  ctx.textAlign = "left";
   ctx.fillStyle = "#f4ecd8";
-  ctx.font = "17px Georgia, serif";
+  ctx.font = "600 18px Georgia, serif";
   const mins = Math.floor(state.elapsed / 60);
   const secs = Math.floor(state.elapsed % 60).toString().padStart(2, "0");
-  ctx.fillText(`Shards ${state.shards}   ·   ${mins}:${secs}`, x + 20, 84);
+  ctx.fillText(`◆ Shards ${state.shards}`, x + 22, 116);
+  ctx.textAlign = "right";
+  ctx.fillText(`${mins}:${secs}`, x + 248, 116);
   // Boost energy.
   ctx.fillStyle = "rgba(255,255,255,0.18)";
   ctx.beginPath();
-  ctx.roundRect(x + 20, 96, 190, 12, 6);
+  ctx.roundRect(x + 22, 126, 226, 11, 6);
   ctx.fill();
   ctx.fillStyle = player.energy > 25 ? "#7be0d3" : "#ff9e6d";
   ctx.beginPath();
-  ctx.roundRect(x + 20, 96, 190 * Math.max(0, player.energy) / 100, 12, 6);
+  ctx.roundRect(x + 22, 126, 226 * Math.max(0, player.energy) / 100, 11, 6);
   ctx.fill();
 }
 
