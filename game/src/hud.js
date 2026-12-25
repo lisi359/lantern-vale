@@ -179,6 +179,39 @@ function drawMapContents(ctx, box, player, state, detailed) {
   land.addColorStop(1, "#cbb07c");
   ctx.fillStyle = land;
   ctx.fillRect(box.x, box.y, box.w, box.h);
+  // Zone washes so the vale reads as distinct country, not blank paper:
+  // crystal violet, dune gold, farm green, salt pale.
+  const wash = (x, z, rx, ry, color, rot = 0) => {
+    const c = worldToMap(x, z, box);
+    ctx.beginPath();
+    ctx.ellipse(c.x, c.y, box.w * rx, box.h * ry, rot, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.fill();
+  };
+  wash(-1900, -800, 0.15, 0.16, "rgba(167,143,216,0.42)");
+  wash(100, -2100, 0.30, 0.13, "rgba(216,178,96,0.50)");
+  wash(2100, -800, 0.15, 0.17, "rgba(140,175,96,0.45)");
+  wash(-500, 200, 0.20, 0.18, "rgba(240,228,196,0.55)");
+  // Contour rings and scattered tree dots for a hand-drawn feel.
+  ctx.strokeStyle = "rgba(150,116,70,0.35)";
+  ctx.lineWidth = 1.4;
+  for (const [x, z, r] of [[-2600, 2200, 0.10], [2400, 2200, 0.12], [-2400, -1900, 0.11], [2500, -2000, 0.10]]) {
+    const c = worldToMap(x, z, box);
+    for (let i = 1; i <= 3; i++) {
+      ctx.beginPath();
+      ctx.ellipse(c.x, c.y, box.w * r * i * 0.55, box.h * r * i * 0.4, 0.3, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+  ctx.fillStyle = "rgba(93,143,78,0.75)";
+  let seed = 7;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  for (let i = 0; i < (detailed ? 90 : 30); i++) {
+    const x = box.x + rnd() * box.w, y = box.y + rnd() * box.h;
+    ctx.beginPath();
+    ctx.arc(x, y, detailed ? 3.2 : 2, 0, Math.PI * 2);
+    ctx.fill();
+  }
   // Glass lake and canyon wash.
   const lake = worldToMap(-1450, 1250, box);
   ctx.beginPath();
@@ -197,11 +230,48 @@ function drawMapContents(ctx, box, player, state, detailed) {
     if (i === 0) ctx.moveTo(p.x, p.y);
     else ctx.lineTo(p.x, p.y);
   });
+  ctx.strokeStyle = "rgba(146,110,72,0.85)";
+  ctx.lineWidth = detailed ? 8 : 5;
+  ctx.stroke();
+  ctx.beginPath();
+  ROAD.forEach(([x, z], i) => {
+    const p = worldToMap(x, z, box);
+    if (i === 0) ctx.moveTo(p.x, p.y);
+    else ctx.lineTo(p.x, p.y);
+  });
   ctx.strokeStyle = "#fff3cf";
-  ctx.lineWidth = detailed ? 5 : 3;
+  ctx.lineWidth = detailed ? 4 : 2.5;
   ctx.setLineDash([9, 7]);
   ctx.stroke();
   ctx.setLineDash([]);
+  // Landmark icons: lighthouse, arch, waterwheel, crystal, sundial, windmill.
+  if (detailed) {
+    const icons = [
+      [90, 330, "▲"], [1020, 700, "∩"], [-2420, 1320, "◎"],
+      [-1280, -420, "◆"], [140, -1500, "☀"], [2050, -620, "✳"],
+    ];
+    ctx.font = "700 19px Georgia, serif";
+    ctx.textAlign = "center";
+    for (const [x, z, glyph] of icons) {
+      const p = worldToMap(x, z, box);
+      ctx.fillStyle = "rgba(255,248,230,0.9)";
+      ctx.beginPath(); ctx.arc(p.x, p.y, 12, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "#a87f4a"; ctx.lineWidth = 1.6; ctx.stroke();
+      ctx.fillStyle = "#7a5636";
+      ctx.fillText(glyph, p.x, p.y + 7);
+    }
+    // Compass rose.
+    const cx = box.x + box.w - 44, cy = box.y + 46;
+    ctx.strokeStyle = "#a87f4a";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.arc(cx, cy, 24, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = "#7a5636";
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - 22); ctx.lineTo(cx + 6, cy); ctx.lineTo(cx, cy + 22); ctx.lineTo(cx - 6, cy);
+    ctx.closePath(); ctx.fill();
+    ctx.font = "700 14px Georgia, serif";
+    ctx.fillText("N", cx, cy - 30);
+  }
   for (const town of TOWNS) {
     const p = worldToMap(town.x, town.z, box);
     ctx.fillStyle = "#8a5a34";
