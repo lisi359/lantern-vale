@@ -538,6 +538,7 @@ function drawRoad(ctx, view, camera, player, time = 0) {
 // Signposts paint in the world-object pass, over houses: in the ground
 // pass the boards were half-buried behind roofs and unreadable in shots.
 function drawSignposts(ctx, view, camera, player) {
+  const placed = []; // screen-space dedupe: boards never stack
   const points = [];
   for (let i = 0; i < ROAD.length - 1; i++) {
     const [ax, az] = ROAD[i];
@@ -563,6 +564,8 @@ function drawSignposts(ctx, view, camera, player) {
     const top = camera.project(sx, 78, sz, view);
     const next = camera.project(bx, 0, bz, view);
     if (!foot || !top || foot.depth < 520) continue;
+    if (placed.some((q) => Math.abs(q.x - top.x) < 170 && Math.abs(q.y - top.y) < 44)) continue;
+    placed.push(top);
     const sc = Math.max(0.4, Math.min(1.3, top.scale * 1.7));
     const dir = next && next.x < top.x ? -1 : 1;
     shadow(ctx, foot, 15 * sc);
@@ -586,6 +589,8 @@ function drawSignposts(ctx, view, camera, player) {
     const foot = camera.project(sx, 0, sz, view);
     const top = camera.project(sx, 76, sz, view);
     if (!foot || !top || foot.depth < 520) continue;
+    if (placed.some((q) => Math.abs(q.x - top.x) < 170 && Math.abs(q.y - top.y) < 44)) continue;
+    placed.push(top);
     const sc = Math.max(0.4, Math.min(1.3, top.scale * 1.7));
     shadow(ctx, foot, 16 * sc);
     ctx.fillStyle = "#5d4630";
