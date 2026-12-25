@@ -9,11 +9,11 @@ function panel(ctx, x, y, w, h, radius = 16, alpha = 1) {
   ctx.beginPath();
   ctx.roundRect(x, y, w, h, radius);
   const grad = ctx.createLinearGradient(x, y, x, y+h);
-  grad.addColorStop(0, `rgba(34,42,76,${0.82 * alpha})`);
-  grad.addColorStop(1, `rgba(16,20,42,${0.78 * alpha})`);
+  grad.addColorStop(0, `rgba(34,42,76,${0.60 * alpha})`);
+  grad.addColorStop(1, `rgba(16,20,42,${0.56 * alpha})`);
   ctx.fillStyle = grad;
   ctx.fill();
-  ctx.strokeStyle = "rgba(255,217,160,0.75)";
+  ctx.strokeStyle = "rgba(255,217,160,0.45)";
   ctx.lineWidth = 1.6;
   ctx.stroke();
 }
@@ -62,13 +62,13 @@ export function drawHud(ctx, view, player, state, camera, time) {
 }
 
 function drawQuestCard(ctx, view, player, state) {
-  panel(ctx, 18, 16, Math.min(344, view.w - 36), 92, 14);
+  panel(ctx, 14, 14, Math.min(292, view.w - 28), 78, 12);
   ctx.textAlign = "left";
   ctx.fillStyle = "#ffd166";
-  ctx.font = "700 24px Georgia, serif";
-  ctx.fillText("✦ Skyring Courier", 36, 48);
+  ctx.font = "700 20px Georgia, serif";
+  ctx.fillText("✦ Skyring Courier", 28, 40);
   ctx.fillStyle = "#f4ecd8";
-  ctx.font = "15px Georgia, serif";
+  ctx.font = "13.5px Georgia, serif";
   const firstGoal = state.litCount === 0 && state.firstLightAt == null && !state.won;
   const goalTarget = BEACONS[state.targetBeacon] ?? state.target;
   // The parcel is already aboard at spawn; distance lives only on the
@@ -76,33 +76,33 @@ function drawQuestCard(ctx, view, player, state) {
   const questLine = firstGoal && goalTarget
     ? `Parcel aboard → ${goalTarget.name}`
     : state.questText;
-  ctx.fillText(questLine, 36, 72);
-  ctx.font = "13.5px Georgia, serif";
+  ctx.fillText(questLine, 28, 60);
+  ctx.font = "12.5px Georgia, serif";
   if (firstGoal) {
     const left = Math.max(0, (state.firstGoalLimit ?? 90) - state.elapsed);
     const mm = String(Math.floor(left / 60)).padStart(2, "0");
     const ss = String(Math.ceil(left % 60)).padStart(2, "0");
     ctx.fillStyle = left <= 15 ? "#ff9e6d" : "#ffd166";
-    ctx.fillText(left > 0 ? `First Light  ${mm}:${ss} / 01:30 — press E at the beacon` : "First Light overtime — keep riding", 36, 94);
+    ctx.fillText(left > 0 ? `First Light  ${mm}:${ss} / 01:30 — press E at the beacon` : "First Light overtime — keep riding", 28, 80);
   } else {
     ctx.fillStyle = "rgba(244,236,216,0.75)";
-    ctx.fillText("Ride anywhere — the light road is only a suggestion.", 36, 94);
+    ctx.fillText("Ride anywhere — the light road is only a suggestion.", 28, 80);
   }
 }
 
 function drawStatusCard(ctx, view, player, state) {
   // Title, progress dots and stats each get their own row — the dots used
   // to sit on top of the "1 / 7" text and spill past the panel edge.
-  const x = view.w - 250;
-  panel(ctx, x, 16, 232, 104, 14);
+  const x = view.w - 210;
+  panel(ctx, x, 14, 196, 88, 12);
   ctx.textAlign = "left";
   ctx.fillStyle = "#ffe9a8";
-  ctx.font = "700 24px Georgia, serif";
-  ctx.fillText(`◆ Beacons  ${state.litCount} / 7`, x + 18, 48);
+  ctx.font = "700 20px Georgia, serif";
+  ctx.fillText(`◆ Beacons  ${state.litCount} / 7`, x + 14, 40);
   for (let i = 0; i < 7; i++) {
-    const cx = x + 28 + i * 29;
+    const cx = x + 22 + i * 25;
     ctx.beginPath();
-    ctx.arc(cx, 70, 9, 0, Math.PI * 2);
+    ctx.arc(cx, 58, 8, 0, Math.PI * 2);
     ctx.fillStyle = state.lit[i] ? "#ffd166" : "rgba(244,236,216,0.22)";
     ctx.fill();
     ctx.strokeStyle = state.lit[i] ? "#fff2d8" : "rgba(244,236,216,0.45)";
@@ -111,24 +111,24 @@ function drawStatusCard(ctx, view, player, state) {
     ctx.fillStyle = state.lit[i] ? "#4a3820" : "rgba(244,236,216,0.8)";
     ctx.font = "700 12px Georgia, serif";
     ctx.textAlign = "center";
-    ctx.fillText(String(i + 1), cx, 74);
+    ctx.fillText(String(i + 1), cx, 62);
   }
   ctx.textAlign = "left";
   ctx.fillStyle = "#f4ecd8";
-  ctx.font = "600 16px Georgia, serif";
+  ctx.font = "600 14px Georgia, serif";
   const mins = Math.floor(state.elapsed / 60);
   const secs = Math.floor(state.elapsed % 60).toString().padStart(2, "0");
-  ctx.fillText(`◆ Shards ${state.shards}`, x + 18, 96);
+  ctx.fillText(`◆ Shards ${state.shards}`, x + 14, 82);
   ctx.textAlign = "right";
-  ctx.fillText(`${mins}:${secs}`, x + 214, 96);
+  ctx.fillText(`${mins}:${secs}`, x + 182, 82);
   // Boost energy.
   ctx.fillStyle = "rgba(255,255,255,0.18)";
   ctx.beginPath();
-  ctx.roundRect(x + 18, 104, 196, 9, 5);
+  ctx.roundRect(x + 14, 88, 168, 7, 4);
   ctx.fill();
   ctx.fillStyle = player.energy > 25 ? "#7be0d3" : "#ff9e6d";
   ctx.beginPath();
-  ctx.roundRect(x + 18, 104, 196 * Math.max(0, player.energy) / 100, 9, 5);
+  ctx.roundRect(x + 14, 88, 168 * Math.max(0, player.energy) / 100, 7, 4);
   ctx.fill();
 }
 
@@ -269,7 +269,7 @@ function drawMapContents(ctx, box, player, state, detailed) {
 
 function drawMinimap(ctx, view, player, state) {
   const narrow = view.w < 760;
-  const size = narrow ? 104 : 148;
+  const size = narrow ? 96 : 124;
   // On phones sit above the touch buttons instead of under the RIDE pad.
   const box = { x: view.w - size - 22, y: view.h - size - (narrow ? 196 : 22), w: size, h: size };
   panel(ctx, box.x - 8, box.y - 34, size + 16, size + 42, 18);
@@ -386,7 +386,7 @@ function drawVictory(ctx, view, state) {
 // Story dialogue: a card above the controls hint. E / tap DELIVER advances,
 // riding away fast dismisses it — story never locks the wheels.
 function drawDialogue(ctx, view, dialogue) {
-  const w = Math.min(500, view.w - 48);
+  const w = Math.min(430, view.w - 48);
   const x = view.w < 760 ? (view.w - w) / 2 : 18; // left card: courier stays visible centre-frame
   ctx.font = "20px Georgia, serif";
   const words = dialogue.lines[dialogue.index].split(" ");
