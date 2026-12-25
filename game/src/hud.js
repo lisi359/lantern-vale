@@ -43,7 +43,9 @@ export function drawHud(ctx, view, player, state, camera, time) {
     drawStatusCard(ctx, view, player, state);
     drawCompass(ctx, view, player, state);
   }
-  drawMinimap(ctx, view, player, state);
+  // On phones the story card spans the width the minimap sits in; the
+  // card wins while it is up, the map returns when it closes.
+  if (!(narrow && state.dialogue)) drawMinimap(ctx, view, player, state);
   drawTargetMarker(ctx, view, player, state, camera, time);
   if (!narrow) drawControlsHint(ctx, view, player);
   if (state.banner && time < state.bannerUntil) drawBanner(ctx, view, state.banner);
@@ -195,9 +197,16 @@ function drawMapContents(ctx, box, player, state, detailed) {
     ctx.fillRect(p.x - 4, p.y - 4, 8, 8);
     if (detailed) {
       ctx.font = "600 15px Georgia, serif";
-      ctx.textAlign = "left";
       ctx.fillStyle = "#4a3820";
-      ctx.fillText(town.name, p.x + 9, p.y + 5);
+      if (town.name === "Crystal Dig") {
+        // Its beacon's label sits on the same line; drop the town name
+        // under its square so the two never overlap.
+        ctx.textAlign = "center";
+        ctx.fillText(town.name, p.x + 34, p.y + 38);
+      } else {
+        ctx.textAlign = "left";
+        ctx.fillText(town.name, p.x + 9, p.y + 5);
+      }
     }
   }
   BEACONS.forEach((beacon, i) => {
@@ -250,7 +259,7 @@ function drawMinimap(ctx, view, player, state) {
   const narrow = view.w < 760;
   const size = narrow ? 112 : 196;
   // On phones sit above the touch buttons instead of under the RIDE pad.
-  const box = { x: view.w - size - 22, y: view.h - size - (narrow ? 156 : 22), w: size, h: size };
+  const box = { x: view.w - size - 22, y: view.h - size - (narrow ? 196 : 22), w: size, h: size };
   panel(ctx, box.x - 8, box.y - 34, size + 16, size + 42, 18);
   ctx.textAlign = "left";
   ctx.fillStyle = "#ffe9a8";
@@ -284,7 +293,9 @@ function drawTargetMarker(ctx, view, player, state, camera, time) {
   let y;
   if (p && p.x > 40 && p.x < view.w - 40 && p.y > 90) {
     x = p.x;
-    y = Math.max(118, p.y - 52);
+    // Phones stack quest + status cards down the top ~160px; keep the
+    // marker clear of them instead of painting over the status card.
+    y = Math.max(view.w < 760 ? 186 : 118, p.y - 52);
   } else {
     // Off-screen: pin the marker to the edge in the target's direction.
     const bearing = Math.atan2(state.target.x - player.x, state.target.z - player.z);
@@ -305,10 +316,13 @@ function drawTargetMarker(ctx, view, player, state, camera, time) {
   ctx.fillRect(-11, -11, 22, 22);
   ctx.strokeRect(-11, -11, 22, 22);
   ctx.restore();
-  ctx.textAlign = "center";
-  ctx.font = "700 16px Georgia, serif";
-  ctx.fillStyle = "#fff2d8";
-  ctx.fillText(`${dist} m`, x, y + 36);
+  if (view.w >= 760) { // phones: quest card already shows the distance;
+    // the marker label would paint over place labels at phone scale.
+    ctx.textAlign = "center";
+    ctx.font = "700 16px Georgia, serif";
+    ctx.fillStyle = "#fff2d8";
+    ctx.fillText(`${dist} m`, x, y + 36);
+  }
 }
 
 function drawControlsHint(ctx, view, player) {
@@ -333,7 +347,7 @@ function drawBanner(ctx, view, text) {
 }
 
 function drawHint(ctx, view, text) {
-  const lift = view.w < 760 ? 84 : 0; // clear the touch buttons on phones
+  const lift = view.w < 760 ? 140 : 0; // clear the two-row touch buttons on phones
   ctx.font = "18px Georgia, serif";
   const w = Math.min(view.w * 0.92, ctx.measureText(text).width + 48);
   panel(ctx, (view.w - w) / 2, view.h - 122 - lift, w, 48, 16);
@@ -375,7 +389,7 @@ function drawDialogue(ctx, view, dialogue) {
   }
   if (line) lines.push(line);
   const h = 62 + lines.length * 27;
-  const y = view.h - (view.w < 760 ? 150 : 66) - h; // above touch buttons
+  const y = view.h - (view.w < 760 ? 196 : 66) - h; // above two-row touch buttons
   panel(ctx, x, y, w, h, 18);
   ctx.textAlign = "left";
   ctx.fillStyle = "#ffd166";

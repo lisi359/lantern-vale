@@ -893,7 +893,9 @@ function drawVillager(ctx, npc, pos, p, time, isSpeaker, state) {
   ctx.restore();
 
   // Name plate for the nearest neighbour; bubble when close enough to talk.
-  if (isSpeaker && p.scale > 0.16) {
+  // Skip both when the speaker is at the very bottom edge — the plate and
+  // bubble would slide under the controls hint / touch buttons.
+  if (isSpeaker && p.scale > 0.16 && p.y < ctx.canvas.height - 96) {
     drawPlaceLabel(ctx, { x: p.x, y: p.y - 74 * s }, npc.name, "#fff2d8");
     if (p.scale > 0.34 && !state.dialogue) {
       drawSpeechBubble(ctx, p.x, p.y - 96 * s, npc.line);
@@ -903,7 +905,7 @@ function drawVillager(ctx, npc, pos, p, time, isSpeaker, state) {
 
 function drawSpeechBubble(ctx, cx, bottomY, text) {
   ctx.font = "600 15px Georgia, serif";
-  const maxW = 300;
+  const maxW = ctx.canvas.width > 760 ? 300 : 230; // phones: leave room for the minimap
   const words = text.split(" ");
   const lines = [];
   let line = "";
@@ -917,7 +919,7 @@ function drawSpeechBubble(ctx, cx, bottomY, text) {
   if (line) lines.push(line);
   const w = Math.min(maxW, Math.max(...lines.map((l) => ctx.measureText(l).width)) + 30);
   const h = lines.length * 20 + 18;
-  const rightLimit = ctx.canvas.width > 760 ? ctx.canvas.width - w - 238 : ctx.canvas.width - w - 10; // clear of the minimap
+  const rightLimit = ctx.canvas.width > 760 ? ctx.canvas.width - w - 238 : ctx.canvas.width - w - 148; // clear of the minimap
   const x = Math.max(10, Math.min(cx - w / 2, rightLimit));
   const y = bottomY - h;
   ctx.beginPath();

@@ -53,6 +53,7 @@ const state = {
   pickupTown: 0,
   dialogue: null, // { speaker, lines, index } — story card, E advances
   dialogueUntil: 0,
+  dialogueBorn: -Infinity, // speed-dismiss waits 3s so a fast delivery's card is readable
 };
 
 // Opening words from Mira of Saltport; the card dismisses itself if the
@@ -60,6 +61,7 @@ const state = {
 function startDialogue(speaker, lines, time) {
   state.dialogue = { speaker, lines, index: 0 };
   state.dialogueUntil = time + 14;
+  state.dialogueBorn = time;
 }
 function startOpeningDialogue(time) {
   startDialogue("Mira of Saltport", [
@@ -256,8 +258,11 @@ function updateQuest(dt, time) {
   if (talker && !state.hint.startsWith("✦")) {
     state.hint = `E — talk to ${talker.name}`;
   }
-  // Story card lets go on its own: timeout, or full-speed riding.
-  if (state.dialogue && (time > state.dialogueUntil || Math.abs(player.speed) > 430)) {
+  // Story card lets go on its own: timeout, or full-speed riding — but
+  // never in its first 3 seconds, so delivering at speed still shows the
+  // keeper's line instead of flashing it for one frame.
+  if (state.dialogue && (time > state.dialogueUntil ||
+      (Math.abs(player.speed) > 430 && time - state.dialogueBorn > 3))) {
     state.dialogue = null;
   }
 
@@ -275,10 +280,19 @@ function updateQuest(dt, time) {
   if (!interactPressed) return;
   interactPressed = false;
   if (state.dialogue) {
-    state.dialogue.index += 1;
-    state.dialogueUntil = time + 14;
-    if (state.dialogue.index >= state.dialogue.lines.length) state.dialogue = null;
-    return;
+    // Delivering / picking up outranks chatting: if E can act on the quest
+    // right here, it does that instead of advancing the story card.
+    const canDeliver = state.phase === "deliver" &&
+      BEACONS.some((x, i) => !state.lit[i] && Math.hypot(x.x - player.x, x.z - player.z) < 300);
+    const canPickup = state.phase === "pickup" &&
+      Math.hypot(TOWNS[state.pickupTown].x - player.x, TOWNS[state.pickupTown].z - player.z) < 360;
+    if (!canDeliver && !canPickup) {
+      state.dialogue.index += 1;
+      state.dialogueUntil = time + 14;
+      if (state.dialogue.index >= state.dialogue.lines.length) state.dialogue = null;
+      return;
+    }
+    state.dialogue = null; // fall through to the delivery / pickup below
   }
   if (state.phase === "deliver" && state.targetBeacon >= 0) {
     // Any dark beacon counts — free route choice, as promised.
@@ -415,7 +429,15 @@ function townNearestTo(place) {
 // exact same key set the keyboard uses, so physics stay identical.
 if ("ontouchstart" in window || navigator.maxTouchPoints > 0) {
   const pad = document.createElement("div");
-  pad.style.cssText = "position:fixed;inset:auto 0 0 0;display:flex;justify-content:space-between;padding:0 14px 74px;pointer-events:none;z-index:9;font:700 15px system-ui";
+  pad.className = "touch-pad";
+  pad.style.cssText = "position:fixed;inset:auto 0 0 0;display:flex;justify-content:space-between;align-items:flex-end;padding:0 14px 74px;pointer-events:none;z-index:9;font:700 15px system-ui";
+  // Phones: 7x64px buttons overflow a 390px screen (DELIVER/RIDE fell off
+  // the edge). Shrink to 54px and wrap the right cluster into two rows.
+  const style = document.createElement("style");
+  style.textContent = "@media (max-width:759px){.touch-pad{padding:0 10px 64px!important}" +
+    ".touch-pad button{width:54px!important;height:54px!important;font-size:11px}" +
+    ".touch-right{flex-wrap:wrap;justify-content:flex-end;width:182px}}";
+  document.head.append(style);
   const mk = (label, key, action) => {
     const b = document.createElement("button");
     b.textContent = label;
@@ -430,7 +452,8 @@ if ("ontouchstart" in window || navigator.maxTouchPoints > 0) {
   };
   const left = document.createElement("div"); left.style.cssText = "display:flex;gap:10px";
   left.append(mk("◀", "a"), mk("▶", "d"));
-  const right = document.createElement("div"); right.style.cssText = "display:flex;gap:10px;align-items:flex-end";
+  const right = document.createElement("div"); right.className = "touch-right";
+  right.style.cssText = "display:flex;gap:10px;align-items:flex-end";
   right.append(
     mk("MAP", null, () => { state.mapOpen = !state.mapOpen; }),
     mk("GLIDE", " "),
