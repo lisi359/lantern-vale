@@ -563,7 +563,7 @@ function frame(now) {
   camera.follow(player, dt, clock);
   const view = makeView(canvas);
   drawSky(ctx, view, camera, state, clock);
-  drawGround(ctx, view, camera, player, state);
+  drawGround(ctx, view, camera, player, state, clock);
   drawWorldObjects(ctx, view, camera, player, state, clock);
   drawCourier(ctx, view, player, clock, camera);
   // Vignette focuses the eye; it deepens with speed for a sense of rush.

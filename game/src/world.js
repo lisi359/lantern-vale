@@ -29,11 +29,17 @@ export const TOWNS = [
 // The light road: a glowing route the couriers laid between every landmark.
 // It is a suggestion, never a rail — cutting across country is faster if you
 // can hold the line, and slower if the terrain fights you.
+// Waypoints bend between landmarks so the road winds like a travelled
+// track instead of ruling straight lines across the vale.
 export const ROAD = [
-  [-260, 120], [420, 760], [980, 1080], [1750, 1500], [1150, 2050],
-  [250, 2650], [-700, 2150], [-1500, 1350], [-1750, 250], [-1900, -900],
-  [-1100, -1550], [150, -2050], [1150, -1650], [2050, -1150],
-  [1980, -100], [1500, 620], [420, 760],
+  [-260, 120], [60, 430], [420, 760], [760, 1010], [1080, 920],
+  [1450, 1240], [1750, 1500], [1420, 1880], [1080, 1980], [620, 2320],
+  [250, 2650], [-260, 2380], [-760, 2050], [-1180, 1760], [-1500, 1350],
+  [-1660, 820], [-1580, 300], [-1750, -260], [-1900, -900],
+  [-1520, -1280], [-1050, -1420], [-520, -1780], [150, -2050],
+  [700, -1880], [1220, -1560], [1680, -1420], [2050, -1150],
+  [2050, -620], [1860, -80], [1620, 360], [1180, 560], [760, 700],
+  [420, 760],
 ];
 
 // Deterministic scatter so every ride crosses the same vale.
@@ -59,14 +65,14 @@ function buildScenery() {
   const rand = seededRandom(20261225);
   const items = [];
   const kindsByZone = {
-    salt: ["rock", "cactus", "shrub", "tree", "rock"],
+    salt: ["tree", "shrub", "tree", "rock", "cactus", "shrub"],
     canyon: ["pillar", "rock", "cactus", "shrub", "rock"],
     lake: ["reed", "rock", "shrub"],
     crystal: ["crystal", "crystal", "rock", "shrub"],
     dune: ["cactus", "rock", "shrub", "bone"],
-    farm: ["tree", "tree", "shrub", "rock"],
+    farm: ["tree", "tree", "tree", "shrub", "shrub", "rock"],
   };
-  for (let i = 0; i < 950; i++) {
+  for (let i = 0; i < 1450; i++) {
     const x = WORLD.minX + rand() * (WORLD.maxX - WORLD.minX);
     const z = WORLD.minZ + rand() * (WORLD.maxZ - WORLD.minZ);
     if (TOWNS.some((t) => Math.hypot(t.x - x, t.z - z) < 330)) continue;

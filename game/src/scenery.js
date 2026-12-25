@@ -18,12 +18,12 @@ const ZONE_GROUND = {
 // Dusk counterparts of the ground palette: before any beacon burns the vale
 // is cold blue-grey; each lit beacon warms the ground toward ZONE_GROUND.
 const ZONE_GROUND_DUSK = {
-  salt: ["#b9b3a4", "#b6b0a1", "#bcb6a7"],
+  salt: ["#cfc09c", "#cbbc96", "#d3c4a2"],
   canyon: ["#a98a76", "#a1816e", "#b2917d"],
-  lake: ["#95b0b5", "#93aeb3", "#97b2b6"],
+  lake: ["#a8c8cc", "#a4c4c8", "#accdd0"],
   crystal: ["#a49dbd", "#9c95b4", "#aca5c4"],
   dune: ["#bda888", "#b5a07f", "#c5b090"],
-  farm: ["#93a37e", "#8b9b76", "#9cab86"],
+  farm: ["#a4bc84", "#9cb47c", "#aec48c"],
 };
 
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
@@ -95,9 +95,9 @@ export function drawSky(ctx, view, camera, state, time) {
   // beacon plays as a few seconds of sunrise.
   const dawn = smooth01(dawnOf(state));
   const sky = ctx.createLinearGradient(0, 0, 0, view.horizon * 1.25);
-  sky.addColorStop(0, mixHex("#28345f", "#5b91cf", dawn));
-  sky.addColorStop(0.45, mixHex("#7470a1", "#aecbea", dawn));
-  sky.addColorStop(0.8, mixHex("#dd9b78", "#ffd08d", dawn));
+  sky.addColorStop(0, mixHex("#3d548f", "#5b91cf", dawn));
+  sky.addColorStop(0.45, mixHex("#9298c8", "#aecbea", dawn));
+  sky.addColorStop(0.8, mixHex("#eeb088", "#ffd08d", dawn));
   sky.addColorStop(1, mixHex("#ffd4a0", "#fff0c8", dawn));
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, view.w, view.horizon + 2);
@@ -172,9 +172,9 @@ function drawBirds(ctx, view, camera, time) {
 function skyringPose(view, camera) {
   return {
     cx: view.w * 0.56 - Math.sin(camera.heading) * view.w * 0.30,
-    cy: view.h * 0.16,
-    rx: view.w * 0.46,
-    ry: view.h * 0.30,
+    cy: view.h * 0.13,
+    rx: view.w * 0.53,
+    ry: view.h * 0.35,
     start: Math.PI * 0.08,
     sweep: Math.PI * 1.64,
   };
@@ -265,7 +265,7 @@ function drawClouds(ctx, view, camera, time) {
   }
 }
 
-export function drawGround(ctx, view, camera, player, state) {
+export function drawGround(ctx, view, camera, player, state, time = 0) {
   const cell = 150;
   const radius = 3700;
   const base = ctx.createLinearGradient(0, view.horizon, 0, view.h);
@@ -348,7 +348,7 @@ export function drawGround(ctx, view, camera, player, state) {
       ctx.fillRect(sx - 1.4 * ss, sy - 9 * ss, 2.8 * ss, 9 * ss);
     }
   }
-  drawRoad(ctx, view, camera, player);
+  drawRoad(ctx, view, camera, player, time);
   drawGroundDetail(ctx, view, camera, player);
   // Fog pooling across the horizon, over mountain feet and far plain
   // alike: densest at the line itself, gone a quarter-screen below it.
@@ -433,7 +433,7 @@ function drawGroundDetail(ctx, view, camera, player) {
 
 // The light road is drawn as a ribbon of glowing quads, segment by segment,
 // so it bends over the ground plane toward the next landmark.
-function drawRoad(ctx, view, camera, player) {
+function drawRoad(ctx, view, camera, player, time = 0) {
   const points = [];
   for (let i = 0; i < ROAD.length - 1; i++) {
     const [ax, az] = ROAD[i];
@@ -451,23 +451,43 @@ function drawRoad(ctx, view, camera, player) {
     const dx = bx - ax;
     const dz = bz - az;
     const len = Math.hypot(dx, dz) || 1;
-    const nx = (-dz / len) * 25;
-    const nz = (dx / len) * 25;
+    const nx = (-dz / len) * 36;
+    const nz = (dx / len) * 36;
     const corners = [
       camera.projectGround(ax - nx, az - nz, view),
       camera.projectGround(ax + nx, az + nz, view),
       camera.projectGround(bx + nx, bz + nz, view),
       camera.projectGround(bx - nx, bz - nz, view),
     ];
-    quads.push({ corners, depth: Math.hypot(ax - camera.x, az - camera.z) });
+    quads.push({ corners, depth: Math.hypot(ax - camera.x, az - camera.z), lake: zoneAt((ax+bx)/2,(az+bz)/2)==='lake', idx: i, a:[ax,az], b:[bx,bz], n:[nx,nz] });
   }
   quads.sort((a, b) => b.depth - a.depth);
+  const inset = (quad, t) => quad.corners.map((p, i) => ({
+    x: p.x + (quad.corners[(i + 2) % 4].x - p.x) * t,
+    y: p.y + (quad.corners[(i + 2) % 4].y - p.y) * t,
+  }));
   for (const quad of quads) {
-    polygon(ctx, quad.corners, "rgba(255,214,140,0.5)");
-    polygon(ctx, quad.corners.map((p, i) => ({
-      x: p.x + (quad.corners[(i + 2) % 4].x - p.x) * 0.32,
-      y: p.y + (quad.corners[(i + 2) % 4].y - p.y) * 0.32,
-    })), "rgba(255,240,200,0.75)");
+    if (quad.lake) {
+      // Wooden bridge: raised plank deck, rails and posts over the water
+      // instead of a glowing ribbon painted on the lake surface.
+      const deck = [[quad.a[0]-quad.n[0],quad.a[1]-quad.n[1]],[quad.a[0]+quad.n[0],quad.a[1]+quad.n[1]],
+        [quad.b[0]+quad.n[0],quad.b[1]+quad.n[1]],[quad.b[0]-quad.n[0],quad.b[1]-quad.n[1]]]
+        .map(([x,z]) => camera.project(x, 16, z, view));
+      if (deck.every(Boolean)) {
+        polygon(ctx, deck, quad.idx % 2 ? "#9a6b42" : "#a8764c");
+        polygon(ctx, inset({corners: deck}, 0.18), quad.idx % 2 ? "#b08254" : "#a8764c");
+        ctx.strokeStyle = "#6e4a2c"; ctx.lineWidth = 3; ctx.lineCap = "round";
+        for (const [i,j] of [[0,3],[1,2]]) {
+          ctx.beginPath(); ctx.moveTo(deck[i].x, deck[i].y - 14); ctx.lineTo(deck[j].x, deck[j].y - 14); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(deck[i].x, deck[i].y); ctx.lineTo(deck[i].x, deck[i].y - 14); ctx.stroke();
+        }
+      }
+      continue;
+    }
+    polygon(ctx, quad.corners, "rgba(146,110,72,0.85)"); // worn dirt edge
+    polygon(ctx, inset(quad, 0.10), quad.idx % 2 ? "#cda671" : "#c69f66"); // dirt bed
+    if (quad.idx % 2 === 0) polygon(ctx, inset(quad, 0.30), "#d8bd8e"); // stone slab
+    polygon(ctx, inset(quad, 0.44), "rgba(255,240,200,0.55)"); // light-road glow core
   }
   // Lantern posts along the road: tapered post (lit edge, shaded side),
   // faceted lantern box and its halo, pulsing toward the target.
@@ -490,7 +510,8 @@ function drawRoad(ctx, view, camera, player) {
     polygon(ctx, [{ x: foot.x - 3.4 * p.scale, y: foot.y }, { x: p.x - 1.6 * p.scale, y: p.y },
       { x: p.x - 0.2 * p.scale, y: p.y }, { x: foot.x - 0.8 * p.scale, y: foot.y }], shade("#5d4630", 0.32));
     const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r * 3.4);
-    g.addColorStop(0, "rgba(255,240,200,0.9)"); g.addColorStop(1, "rgba(255,214,140,0)");
+    const pulse = 0.55 + 0.45 * Math.sin(time * 2.6 - i * 0.55);
+    g.addColorStop(0, `rgba(255,240,200,${0.55 + pulse * 0.4})`); g.addColorStop(1, "rgba(255,214,140,0)");
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p.x, p.y, r * 3.4, 0, Math.PI * 2); ctx.fill();
     polygon(ctx, [{ x: p.x - r * 0.72, y: p.y - r * 0.85 }, { x: p.x, y: p.y - r * 0.85 },
       { x: p.x, y: p.y + r * 0.85 }, { x: p.x - r * 0.72, y: p.y + r * 0.85 }], "#ffe9b0");
@@ -498,6 +519,29 @@ function drawRoad(ctx, view, camera, player) {
       { x: p.x + r * 0.72, y: p.y + r * 0.6 }, { x: p.x, y: p.y + r * 0.85 }], shade("#e8b96a", -0.2));
     polygon(ctx, [{ x: p.x - r * 0.95, y: p.y - r * 0.85 }, { x: p.x + r * 0.95, y: p.y - r * 0.85 },
       { x: p.x + r * 0.5, y: p.y - r * 1.35 }, { x: p.x - r * 0.5, y: p.y - r * 1.35 }], shade("#5d4630", 0.1));
+  }
+
+  // Wooden signposts at town edges naming the settlement, so the road
+  // reads as a travelled route between named places.
+  for (const town of TOWNS) {
+    const sx = town.x + 150, sz = town.z + 190;
+    if (Math.hypot(sx - player.x, sz - player.z) > 1700) continue;
+    const foot = camera.project(sx, 0, sz, view);
+    const top = camera.project(sx, 92, sz, view);
+    if (!foot || !top || foot.depth < 420) continue;
+    const sc = Math.max(0.35, Math.min(1.6, top.scale * 2.2));
+    shadow(ctx, foot, 16 * sc);
+    ctx.fillStyle = "#5d4630";
+    ctx.fillRect(top.x - 3 * sc, top.y, 6 * sc, foot.y - top.y);
+    ctx.font = `700 ${Math.round(17 * sc)}px Georgia, serif`;
+    const bw = ctx.measureText(town.name).width + 26 * sc;
+    polygon(ctx, [{x:top.x-bw/2,y:top.y-16*sc},{x:top.x+bw/2,y:top.y-16*sc},
+      {x:top.x+bw/2+12*sc,y:top.y-2*sc},{x:top.x+bw/2,y:top.y+12*sc},
+      {x:top.x-bw/2,y:top.y+12*sc}], "#7a5636");
+    polygon(ctx, [{x:top.x-bw/2,y:top.y-16*sc},{x:top.x+bw/2,y:top.y-16*sc},
+      {x:top.x+bw/2+12*sc,y:top.y-2*sc},{x:top.x-bw/2,y:top.y-2*sc}], "#8f6a42");
+    ctx.fillStyle = "#fff2d8"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(town.name, top.x, top.y - 2 * sc);
   }
 }
 
