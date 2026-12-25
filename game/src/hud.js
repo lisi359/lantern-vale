@@ -61,10 +61,23 @@ function drawQuestCard(ctx, view, player, state) {
   ctx.fillText("✦ Skyring Courier", 42, 58);
   ctx.fillStyle = "#f4ecd8";
   ctx.font = "17px Georgia, serif";
-  ctx.fillText(state.questText, 42, 90);
-  ctx.fillStyle = "rgba(244,236,216,0.75)";
+  const firstGoal = state.litCount === 0 && state.firstLightAt == null && !state.won;
+  const goalTarget = BEACONS[state.targetBeacon] ?? state.target;
+  const questLine = firstGoal && goalTarget
+    ? `Reach ${goalTarget.name} · ${Math.round(Math.hypot(goalTarget.x - player.x, goalTarget.z - player.z))} m · press E`
+    : state.questText;
+  ctx.fillText(questLine, 42, 90);
   ctx.font = "15px Georgia, serif";
-  ctx.fillText("Ride anywhere — the light road is only a suggestion.", 42, 112);
+  if (firstGoal) {
+    const left = Math.max(0, (state.firstGoalLimit ?? 90) - state.elapsed);
+    const mm = String(Math.floor(left / 60)).padStart(2, "0");
+    const ss = String(Math.ceil(left % 60)).padStart(2, "0");
+    ctx.fillStyle = left <= 15 ? "#ff9e6d" : "#ffd166";
+    ctx.fillText(left > 0 ? `First Light  ${mm}:${ss} / 01:30 — light it, dawn turns` : "First Light overtime — keep riding", 42, 112);
+  } else {
+    ctx.fillStyle = "rgba(244,236,216,0.75)";
+    ctx.fillText("Ride anywhere — the light road is only a suggestion.", 42, 112);
+  }
 }
 
 function drawStatusCard(ctx, view, player, state) {

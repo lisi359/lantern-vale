@@ -15,6 +15,45 @@ const ZONE_GROUND = {
   farm: ["#b9cf8e", "#b0c785", "#c2d696"],
 };
 
+// Dusk counterparts of the ground palette: before any beacon burns the vale
+// is cold blue-grey; each lit beacon warms the ground toward ZONE_GROUND.
+const ZONE_GROUND_DUSK = {
+  salt: ["#b9b3a4", "#b2ab9c", "#c0baa9"],
+  canyon: ["#a98a76", "#a1816e", "#b2917d"],
+  lake: ["#93aeb4", "#8ba6ac", "#9db6ba"],
+  crystal: ["#a49dbd", "#9c95b4", "#aca5c4"],
+  dune: ["#bda888", "#b5a07f", "#c5b090"],
+  farm: ["#93a37e", "#8b9b76", "#9cab86"],
+};
+
+const clamp01 = (v) => Math.max(0, Math.min(1, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const smooth01 = (v) => { const t = clamp01(v); return t * t * (3 - 2 * t); };
+const HEX_RGB = new Map();
+function rgb(hex) {
+  let c = HEX_RGB.get(hex);
+  if (!c) { c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)); HEX_RGB.set(hex, c); }
+  return c;
+}
+function mixHex(a, b, t) {
+  const A = rgb(a), B = rgb(b);
+  return `rgb(${Math.round(lerp(A[0], B[0], t))},${Math.round(lerp(A[1], B[1], t))},${Math.round(lerp(A[2], B[2], t))})`;
+}
+// state.dawn is the eased visual progress (main.js); fall back to the raw
+// fraction for staged shots / older state shapes.
+const dawnOf = (state) => clamp01(state?.dawn ?? (state ? state.litCount / BEACONS.length : 0));
+
+let paletteCache = null, paletteWarm = -1;
+function groundPalettes(warm) {
+  if (paletteCache && Math.abs(warm - paletteWarm) < 0.002) return paletteCache;
+  const out = {};
+  for (const zone in ZONE_GROUND) {
+    out[zone] = ZONE_GROUND[zone].map((c, i) => mixHex(ZONE_GROUND_DUSK[zone][i], c, warm));
+  }
+  paletteCache = out; paletteWarm = warm;
+  return out;
+}
+
 function polygon(ctx, points, fill) {
   ctx.beginPath();
   ctx.moveTo(points[0].x, points[0].y);
@@ -25,12 +64,15 @@ function polygon(ctx, points, fill) {
 }
 
 export function drawSky(ctx, view, camera, state, time) {
-  const dawn = state.litCount / BEACONS.length;
+  // Continuous dawn: every beacon brightens the sky a visible step, no
+  // threshold jump at 5/7. state.dawn eases in main.js, so lighting a
+  // beacon plays as a few seconds of sunrise.
+  const dawn = smooth01(dawnOf(state));
   const sky = ctx.createLinearGradient(0, 0, 0, view.horizon * 1.25);
-  sky.addColorStop(0, dawn > 0.7 ? "#5d7fc4" : "#33406e");
-  sky.addColorStop(0.45, dawn > 0.7 ? "#9db8dd" : "#7d7fb0");
-  sky.addColorStop(0.8, "#f2b880");
-  sky.addColorStop(1, "#ffd9a0");
+  sky.addColorStop(0, mixHex("#28345f", "#5b91cf", dawn));
+  sky.addColorStop(0.45, mixHex("#7470a1", "#aecbea", dawn));
+  sky.addColorStop(0.8, mixHex("#dd9b78", "#ffd08d", dawn));
+  sky.addColorStop(1, mixHex("#ffd4a0", "#fff0c8", dawn));
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, view.w, view.horizon + 2);
 
@@ -39,14 +81,14 @@ export function drawSky(ctx, view, camera, state, time) {
   for (let i = 0; i < 90; i++) {
     const sx = ((i * 173.3 - camera.heading * 260) % view.w + view.w) % view.w;
     const sy = (i * 97.7) % (view.horizon * 0.62);
-    ctx.globalAlpha = (1 - dawn) * (0.25 + ((i * 37) % 10) / 14);
+    ctx.globalAlpha = (1 - smooth01(dawn / 0.78)) * (0.25 + ((i * 37) % 10) / 14);
     ctx.fillRect(sx, sy, 2, 2);
   }
   ctx.globalAlpha = 1;
 
   // The sun sits low in the east; the whole vale is lit from the side.
   const sunX = view.w * 0.78 - Math.sin(camera.heading) * view.w * 0.22;
-  const sunY = view.horizon - view.h * (0.05 + dawn * 0.13);
+  const sunY = view.horizon - view.h * lerp(0.02, 0.20, dawn);
   const glow = ctx.createRadialGradient(sunX, sunY, 4, sunX, sunY, view.h * 0.42);
   glow.addColorStop(0, "rgba(255,236,190,0.95)");
   glow.addColorStop(0.18, "rgba(255,205,140,0.55)");
@@ -66,7 +108,7 @@ export function drawSky(ctx, view, camera, state, time) {
   // Warm haze band where sky meets ground softens the horizon line.
   const haze = ctx.createLinearGradient(0, view.horizon - view.h*0.09, 0, view.horizon + view.h*0.05);
   haze.addColorStop(0, "rgba(255,214,160,0)");
-  haze.addColorStop(0.72, "rgba(255,214,160,0.34)");
+  haze.addColorStop(0.72, `rgba(255,214,160,${lerp(0.20, 0.42, dawn).toFixed(3)})`);
   haze.addColorStop(1, "rgba(255,226,180,0)");
   ctx.fillStyle = haze;
   ctx.fillRect(0, view.horizon - view.h*0.09, view.w, view.h*0.14);
@@ -89,19 +131,28 @@ function drawBirds(ctx, view, camera, time) {
 // The Skyring: a colossal tilted ring hanging over the north of the vale.
 // It is the landmark every screenshot is judged against, so it stays huge,
 // bright-rimmed and readable even shrunk to a contact sheet.
+// Shared ring pose so beacon beams can aim at the same ring the sky draws.
+function skyringPose(view, camera) {
+  return {
+    cx: view.w * 0.56 - Math.sin(camera.heading) * view.w * 0.30,
+    cy: view.h * 0.16,
+    rx: view.w * 0.46,
+    ry: view.h * 0.30,
+    start: Math.PI * 0.08,
+    sweep: Math.PI * 1.64,
+  };
+}
+
 function drawSkyring(ctx, view, camera, state, time) {
-  const cx = view.w * 0.56 - Math.sin(camera.heading) * view.w * 0.30;
-  const cy = view.h * 0.16;
-  const rx = view.w * 0.46;
-  const ry = view.h * 0.30;
-  const lit = state.litCount / BEACONS.length;
+  const { cx, cy, rx, ry } = skyringPose(view, camera);
+  const lit = dawnOf(state);
   ctx.save();
   ctx.translate(cx, cy);
   ctx.rotate(-0.32);
   for (const [width, style] of [
     [26, "rgba(70,76,120,0.55)"],
     [15, "#8d93b8"],
-    [7, lit > 0.5 ? "#ffe9a8" : "#c9cede"],
+    [7, mixHex("#c9cede", "#ffe9a8", smooth01(lit))],
     [2.5, "#ffffff"],
   ]) {
     ctx.beginPath();
@@ -110,6 +161,26 @@ function drawSkyring(ctx, view, camera, state, time) {
     ctx.lineWidth = width;
     ctx.stroke();
   }
+  // Seven segments, one per beacon: a lit beacon's slice of the ring burns
+  // in that beacon's hue, so progress reads from any screenshot.
+  const ring = skyringPose(view, camera);
+  const step = ring.sweep / BEACONS.length;
+  ctx.lineCap = "round";
+  BEACONS.forEach((beacon, i) => {
+    if (!state.lit[i]) return;
+    const age = time - (state.litAt?.[i] ?? -Infinity);
+    const pulse = age >= 0 ? Math.max(0, 1 - age / 0.85) : 0;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, rx, ry, 0, ring.start + i * step + 0.025, ring.start + (i + 1) * step - 0.025);
+    ctx.strokeStyle = beacon.hue;
+    ctx.globalAlpha = 0.22 + pulse * 0.30;
+    ctx.lineWidth = 13 + pulse * 14;
+    ctx.stroke();
+    ctx.globalAlpha = 0.94;
+    ctx.lineWidth = 7 + pulse * 3;
+    ctx.stroke();
+  });
+  ctx.globalAlpha = 1;
   // Shards of the ring drift along its rim, catching the light.
   for (let i = 0; i < 14; i++) {
     const a = Math.PI * 0.15 + (i / 14) * Math.PI * 1.5 + Math.sin(time * 0.3 + i) * 0.012;
@@ -118,7 +189,7 @@ function drawSkyring(ctx, view, camera, state, time) {
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(a + time * 0.15);
-    ctx.fillStyle = i % 3 ? "#aeb6d4" : "#ffe9a8";
+    ctx.fillStyle = state.lit[Math.min(6, Math.floor(i / 2))] ? BEACONS[Math.min(6, Math.floor(i / 2))].hue : "#aeb6d4";
     ctx.fillRect(-7, -3, 14, 6);
     ctx.restore();
   }
@@ -157,12 +228,13 @@ function drawClouds(ctx, view, camera, time) {
   }
 }
 
-export function drawGround(ctx, view, camera, player) {
+export function drawGround(ctx, view, camera, player, state) {
   const cell = 150;
   const radius = 3700;
   const base = ctx.createLinearGradient(0, view.horizon, 0, view.h);
-  base.addColorStop(0, "#e6cf9f");
-  base.addColorStop(1, "#c9a86f");
+  const warm = smooth01(dawnOf(state));
+  base.addColorStop(0, mixHex("#b3a894", "#e6cf9f", warm));
+  base.addColorStop(1, mixHex("#8f8272", "#c9a86f", warm));
   ctx.fillStyle = base;
   ctx.fillRect(0, view.horizon, view.w, view.h - view.horizon);
   // Distant mesas on the horizon line, so the far plain is never empty.
@@ -199,7 +271,7 @@ export function drawGround(ctx, view, camera, player) {
   }
   cells.sort((a, b) => b.depth - a.depth);
   for (const item of cells) {
-    const palette = ZONE_GROUND[item.zone];
+    const palette = groundPalettes(warm)[item.zone];
     polygon(ctx, item.corners, palette[Math.floor(item.tone * 3) % 3]);
     if (item.zone === "lake") {
       ctx.strokeStyle = "rgba(255,255,255,0.35)";
@@ -372,7 +444,7 @@ export function drawWorldObjects(ctx, view, camera, player, state, time) {
     if (!p) return;
     drawables.push({
       depth: p.depth,
-      draw: () => drawBeacon(ctx, view, camera, beacon, state.lit[i], state.targetBeacon === i, time),
+      draw: () => drawBeacon(ctx, view, camera, beacon, state.lit[i], state.targetBeacon === i, time, state.litAt?.[i]),
     });
   });
   // Villagers and beacon keepers, depth-sorted with everything else so a
@@ -621,19 +693,41 @@ function drawHouse(ctx, view, camera, house) {
 
 // A beacon is a stone tower, a floating ring and an orb. Unlit it is grey
 // and silent; lit it throws a beam to the Skyring that reads from anywhere.
-function drawBeacon(ctx, view, camera, beacon, lit, isTarget, time) {
+function drawBeamToRing(ctx, view, camera, x, y, color, strength, width, pulse) {
+  const ring = skyringPose(view, camera);
+  const beam = ctx.createLinearGradient(x, y, ring.cx, ring.cy);
+  beam.addColorStop(0, color);
+  beam.addColorStop(0.72, color);
+  beam.addColorStop(1, "rgba(255,226,150,0)");
+  ctx.save();
+  ctx.lineCap = "round";
+  ctx.strokeStyle = beam;
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.lineTo(ring.cx, ring.cy);
+  ctx.globalAlpha = strength * 0.28;
+  ctx.lineWidth = width * (2.4 + pulse * 1.4);
+  ctx.stroke();
+  ctx.globalAlpha = strength;
+  ctx.lineWidth = width * (0.72 + pulse * 0.55);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawBeacon(ctx, view, camera, beacon, lit, isTarget, time, litAt) {
   const base = camera.project(beacon.x, 0, beacon.z, view);
   const top = camera.project(beacon.x, 330, beacon.z, view);
   if (!base || !top) return;
   const s = base.scale;
   shadow(ctx, base, 95 * s);
+  const ignite = lit && Number.isFinite(litAt) && time >= litAt
+    ? Math.max(0, 1 - (time - litAt) / 0.85) : 0;
   if (lit || isTarget) {
-    const beam = ctx.createLinearGradient(base.x, top.y, base.x, -view.h * 0.2);
-    beam.addColorStop(0, lit ? "rgba(255,226,150,0.75)" : "rgba(255,240,200,0.34)");
-    beam.addColorStop(1, "rgba(255,226,150,0)");
-    ctx.fillStyle = beam;
-    const bw = Math.max(3, 30 * s);
-    ctx.fillRect(base.x - bw / 2, -view.h * 0.2, bw, top.y + view.h * 0.2);
+    // Beam leans to the Skyring itself: lit towers visibly feed the ring.
+    const beamW = Math.max(2, Math.min(15, 12 * s));
+    drawBeamToRing(ctx, view, camera, top.x, top.y,
+      lit ? beacon.hue : "#ffe9a8",
+      lit ? 0.55 + ignite * 0.35 : 0.22, beamW, ignite);
   }
   polygon(ctx, [
     { x: base.x - 62 * s, y: base.y }, { x: base.x - 30 * s, y: top.y + 70 * s },
@@ -658,7 +752,7 @@ function drawBeacon(ctx, view, camera, beacon, lit, isTarget, time) {
   ctx.lineWidth = Math.max(2, 10 * s);
   ctx.stroke();
   ctx.restore();
-  const pulse = lit ? 1 + Math.sin(time * 3) * 0.12 : 0.72;
+  const pulse = (lit ? 1 + Math.sin(time * 3) * 0.12 : 0.72) + ignite * 0.8;
   const orbR = Math.min(44, Math.max(3, 30 * s * pulse));
   const orb = ctx.createRadialGradient(base.x, top.y, 1, base.x, top.y, orbR * 2.6);
   orb.addColorStop(0, lit ? "#ffffff" : "#cfd4de");

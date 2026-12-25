@@ -32,14 +32,21 @@ const player = {
 const state = {
   lit: BEACONS.map(() => false),
   litCount: 0,
+  dawn: 0, // eased visual dawn, chases litCount/7 (see updateQuest)
+  litAt: BEACONS.map(() => -Infinity),
+  firstGoalLimit: 90, // soft 90-second First Light hook, never a fail state
+  firstLightAt: null,
   targetBeacon: 0,
   target: BEACONS[0],
   questText: "Deliver the parcel to Saltport Beacon — press E there.",
   shards: 0,
   elapsed: 0,
   mapOpen: false,
-  banner: "Wake the seven beacons ✦",
-  bannerUntil: 4.5,
+  banner: "First Light · 90s ✦",
+  bannerUntil: 2.25,
+  bannerPriority: 3,
+  openingDialogueAt: 2.35,
+  openingPending: true,
   hint: "",
   won: false,
   phase: "deliver", // deliver -> pickup -> deliver ...
@@ -54,10 +61,20 @@ function startDialogue(speaker, lines, time) {
   state.dialogue = { speaker, lines, index: 0 };
   state.dialogueUntil = time + 14;
 }
-startDialogue("Mira of Saltport", [
-  "Courier! Seven beacons dark, and the ring gone quiet. This parcel wakes the first one.",
-  "Ride any road you like — boost the narrows, glide the lake. E delivers. Go bring us the dawn.",
-], 0);
+function startOpeningDialogue(time) {
+  startDialogue("Mira of Saltport", [
+    "Courier! Seven beacons dark, and the ring gone quiet. This parcel wakes the first one.",
+    "Ride any road you like — boost the narrows, glide the lake. E delivers. Go bring us the dawn.",
+  ], time);
+}
+// Banner priority: shard/pickup notes never cover the opening goal or a
+// beacon lighting.
+function showBanner(text, duration, time, priority = 1) {
+  if (time < state.bannerUntil && priority < state.bannerPriority) return;
+  state.banner = text;
+  state.bannerUntil = time + duration;
+  state.bannerPriority = priority;
+}
 
 const camera = new ChaseCamera();
 camera.x = player.x - Math.sin(player.heading) * 265;
@@ -216,6 +233,14 @@ function nearestTown() {
 
 function updateQuest(dt, time) {
   state.elapsed += dt;
+  const targetDawn = state.litCount / BEACONS.length;
+  state.dawn += (targetDawn - state.dawn) * (1 - Math.exp(-3.2 * dt));
+  if (state.openingPending && time >= state.openingDialogueAt) {
+    state.openingPending = false;
+    if (state.litCount === 0 && !state.dialogue && Math.abs(player.speed) < 430) {
+      startOpeningDialogue(time);
+    }
+  }
   const near = nearestTown();
   state.hint = "";
   if (near && near.dist < 340) state.hint = near.town.hint;
@@ -242,8 +267,7 @@ function updateQuest(dt, time) {
       shard.taken = true;
       state.shards += 1;
       player.energy = Math.min(100, player.energy + 34);
-      state.banner = `Sky shard gathered ✦ ${state.shards}`;
-      state.bannerUntil = time + 1.6;
+      showBanner(`Sky shard gathered ✦ ${state.shards}`, 1.6, time, 1);
       playPickup();
     }
   }
@@ -264,6 +288,9 @@ function updateQuest(dt, time) {
       state.targetBeacon = hit;
       state.lit[hit] = true;
       state.litCount += 1;
+      state.litAt[hit] = time;
+      const firstLight = state.firstLightAt == null;
+      if (firstLight) state.firstLightAt = state.elapsed;
       player.carrying = false;
       playBeaconLit();
       if (state.litCount >= BEACONS.length) {
@@ -271,16 +298,18 @@ function updateQuest(dt, time) {
         state.target = null;
         state.targetBeacon = -1;
         state.questText = "All seven beacons burn — dawn over the vale.";
-        state.banner = "✦ The Skyring Answers ✦";
-        state.bannerUntil = time + 6;
+        showBanner("✦ The Skyring Answers ✦", 6, time, 5);
         playVictory();
         startDialogue(beacon.keeper, [
           beacon.litLine,
           "From Saltport to the farm, every window just lit. The vale is yours, courier — ride free.",
         ], time);
       } else {
-        state.banner = `${beacon.name} lit ✦ ${state.litCount} / 7`;
-        state.bannerUntil = time + 3.2;
+        showBanner(firstLight
+          ? (state.firstLightAt <= state.firstGoalLimit
+              ? `✦ First light in ${state.firstLightAt.toFixed(0)}s — dawn turns`
+              : "✦ First light — dawn turns")
+          : `${beacon.name} lit ✦ ${state.litCount} / 7 — sky brightens`, 3.2, time, 4);
         // The next parcel waits at the town nearest the next dark beacon,
         // so every delivery becomes a fresh route choice.
         const next = nextDarkBeacon();
@@ -478,6 +507,10 @@ function stageShot(shot) {
     state.banner = "";
   }
   if (shot !== "1") state.dialogue = null;
+  state.openingPending = false;
+  state.dawn = state.litCount / BEACONS.length;
+  state.litAt = state.lit.map((on) => on ? -10 : -Infinity);
+  if (state.litCount > 0) state.firstLightAt = 42;
   const back = player.mode === "glide" ? 360 : 300;
   camera.x = player.x - Math.sin(player.heading) * back;
   camera.z = player.z - Math.cos(player.heading) * back;
@@ -507,7 +540,7 @@ function frame(now) {
   camera.follow(player, dt, clock);
   const view = makeView(canvas);
   drawSky(ctx, view, camera, state, clock);
-  drawGround(ctx, view, camera, player);
+  drawGround(ctx, view, camera, player, state);
   drawWorldObjects(ctx, view, camera, player, state, clock);
   drawCourier(ctx, view, player, clock);
   // Vignette focuses the eye; it deepens with speed for a sense of rush.
