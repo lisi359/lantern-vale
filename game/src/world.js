@@ -65,12 +65,12 @@ function buildScenery() {
   const rand = seededRandom(20261225);
   const items = [];
   const kindsByZone = {
-    salt: ["tree", "shrub", "tree", "rock", "cactus", "shrub", "fence", "haystack"],
+    salt: ["tree", "shrub", "tree", "rock", "cactus", "shrub", "fence"],
     canyon: ["pillar", "rock", "cactus", "shrub", "rock"],
     lake: ["reed", "rock", "shrub"],
     crystal: ["crystal", "crystal", "rock", "shrub"],
     dune: ["cactus", "rock", "shrub", "bone"],
-    farm: ["tree", "tree", "fence", "haystack", "shrub", "fence", "crop"],
+    farm: ["tree", "tree", "fence", "shrub", "fence", "crop"],
   };
   for (let i = 0; i < 1450; i++) {
     const x = WORLD.minX + rand() * (WORLD.maxX - WORLD.minX);
