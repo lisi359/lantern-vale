@@ -500,7 +500,7 @@ function drawRoad(ctx, view, camera, player, time = 0) {
     const side = (i / 2) % 2 ? 40 : -40; // posts stand at the road edge
     ax += (-(nz2 - pz2) / dl) * side;
     az += ((nx2 - px2) / dl) * side;
-    const p = camera.project(ax, 34, az, view);
+    const p = camera.project(ax, 58, az, view);
     const foot = camera.project(ax, 0, az, view);
     if (!p || !foot) continue;
     const r = Math.max(1.2, 7 * p.scale);
@@ -524,7 +524,7 @@ function drawRoad(ctx, view, camera, player, time = 0) {
   // Route signposts: every few road points a wooden board names the
   // next landmark ahead with an arrow, so guidance lives in the world
   // instead of only in the HUD. Screen-space arrow flips with heading.
-  for (let i = 2; i < points.length - 4; i += 5) {
+  for (let i = 1; i < points.length - 4; i += 3) {
     const [ax, az] = points[i];
     if (Math.hypot(ax - player.x, az - player.z) > 1800 || zoneAt(ax, az) === "lake") continue;
     const [bx, bz] = points[i + 4];
@@ -534,10 +534,10 @@ function drawRoad(ctx, view, camera, player, time = 0) {
       .sort((a, b) => Math.hypot(a.x - bx, a.z - bz) - Math.hypot(b.x - bx, b.z - bz))[0];
     const label = ahead.name.replace(" Beacon", "");
     const foot = camera.project(sx, 0, sz, view);
-    const top = camera.project(sx, 96, sz, view);
+    const top = camera.project(sx, 78, sz, view);
     const next = camera.project(bx, 0, bz, view);
-    if (!foot || !top || foot.depth < 400) continue;
-    const sc = Math.max(0.4, Math.min(1.7, top.scale * 2.4));
+    if (!foot || !top || foot.depth < 300) continue;
+    const sc = Math.max(0.55, Math.min(2.0, top.scale * 2.8));
     const dir = next && next.x < top.x ? -1 : 1;
     shadow(ctx, foot, 15 * sc);
     ctx.fillStyle = "#5d4630";
@@ -558,7 +558,7 @@ function drawRoad(ctx, view, camera, player, time = 0) {
     const sx = town.x + 150, sz = town.z + 190;
     if (Math.hypot(sx - player.x, sz - player.z) > 1700) continue;
     const foot = camera.project(sx, 0, sz, view);
-    const top = camera.project(sx, 92, sz, view);
+    const top = camera.project(sx, 76, sz, view);
     if (!foot || !top || foot.depth < 420) continue;
     const sc = Math.max(0.35, Math.min(1.6, top.scale * 2.2));
     shadow(ctx, foot, 16 * sc);
