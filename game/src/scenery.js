@@ -500,7 +500,7 @@ function drawRoad(ctx, view, camera, player, time = 0) {
     const side = (i / 2) % 2 ? 40 : -40; // posts stand at the road edge
     ax += (-(nz2 - pz2) / dl) * side;
     az += ((nx2 - px2) / dl) * side;
-    const p = camera.project(ax, 58, az, view);
+    const p = camera.project(ax, 108, az, view);
     const foot = camera.project(ax, 0, az, view);
     if (!p || !foot) continue;
     const r = Math.max(1.2, 7 * p.scale);
