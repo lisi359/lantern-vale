@@ -640,111 +640,218 @@ function drawHouse(ctx, view, camera, house) {
   const base = [corner(-hw, 0, -hd), corner(hw, 0, -hd), corner(hw, 0, hd), corner(-hw, 0, hd)];
   const top = [corner(-hw, house.h, -hd), corner(hw, house.h, -hd), corner(hw, house.h, hd), corner(-hw, house.h, hd)];
   if (base.some((p) => !p) || top.some((p) => !p)) return;
-  const ridgeA = corner(0, house.h + house.w * 0.34, -hd);
-  const ridgeB = corner(0, house.h + house.w * 0.34, hd);
-  if (!ridgeA || !ridgeB) return;
-  shadow(ctx, base[2], house.w * base[2].scale * 0.55);
+  // Roof overhangs the walls on every side, with a raised ridge, so the
+  // roof reads as a cap with thickness instead of a flat triangle sticker.
+  const ov = 14;
+  const eave = [
+    corner(-hw - ov, house.h + 2, -hd - ov), corner(hw + ov, house.h + 2, -hd - ov),
+    corner(hw + ov, house.h + 2, hd + ov), corner(-hw - ov, house.h + 2, hd + ov),
+  ];
+  const ridgeY = house.h + house.w * 0.36;
+  const ridgeA = corner(0, ridgeY, -hd - ov * 0.7);
+  const ridgeB = corner(0, ridgeY, hd + ov * 0.7);
+  if (eave.some((p) => !p) || !ridgeA || !ridgeB) return;
+  const hs = top[1].scale;
+  shadow(ctx, base[2], house.w * base[2].scale * 0.62);
   const wall = house.wall || ["#e8dcc4", "#d9c8a6", "#cbb68f"];
   const roof = house.roof || [house.roofs, house.roofs];
-  polygon(ctx, [base[0], base[1], top[1], top[0]], wall[0]);
-  polygon(ctx, [base[1], base[2], top[2], top[1]], wall[1]);
-  polygon(ctx, [base[2], base[3], top[3], top[2]], wall[2]);
-  // Roof tile rows on the big slope, so the colour has a surface to it.
-  polygon(ctx, [top[0], top[1], ridgeA], roof[1]);
-  polygon(ctx, [top[1], top[2], ridgeB, ridgeA], roof[0]);
-  polygon(ctx, [top[2], top[3], ridgeB], roof[1]);
-  if (top[1].scale > 0.05) {
-    ctx.strokeStyle = "rgba(70,35,20,0.22)";
-    ctx.lineWidth = Math.max(1, 2.2 * top[1].scale);
-    for (const t of [0.3, 0.55, 0.8]) {
+
+  // Every detail is drawn in wall-face (u, v) coordinates and mapped
+  // through the projected corners, so windows and doors sit IN the wall
+  // with correct perspective at any angle — the old screen-aligned
+  // rectangles floated on the facade and read as a pair of eyes.
+  const faces = [
+    { a: 0, b: 1, len: house.w, shade: wall[0], kind: "windows" },
+    { a: 1, b: 2, len: house.d, shade: wall[1], kind: "windows" },
+    { a: 2, b: 3, len: house.w, shade: wall[2], kind: "door" },
+    { a: 3, b: 0, len: house.d, shade: wall[1], kind: "windows" },
+  ];
+  const fp = (face, u, v) => {
+    const bx = lerp(base[face.a].x, base[face.b].x, u);
+    const by = lerp(base[face.a].y, base[face.b].y, u);
+    const tx = lerp(top[face.a].x, top[face.b].x, u);
+    const ty = lerp(top[face.a].y, top[face.b].y, u);
+    return { x: lerp(bx, tx, v), y: lerp(by, ty, v) };
+  };
+  const quad = (face, u0, v0, u1, v1, fill) =>
+    polygon(ctx, [fp(face, u0, v0), fp(face, u1, v0), fp(face, u1, v1), fp(face, u0, v1)], fill);
+  const line = (face, u0, v0, u1, v1, style, width) => {
+    const p = fp(face, u0, v0), q = fp(face, u1, v1);
+    ctx.strokeStyle = style;
+    ctx.lineWidth = width;
+    ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); ctx.stroke();
+  };
+  // Arched opening outline in face space: straight sides, semicircular top.
+  const archPoints = (face, uc, vBot, wWorld, hWorld) => {
+    const wU = wWorld / face.len;
+    const archV = (wWorld / 2) / house.h;
+    const springV = vBot + hWorld / house.h - archV;
+    const pts = [fp(face, uc - wU / 2, vBot), fp(face, uc - wU / 2, springV)];
+    for (let i = 1; i < 8; i++) {
+      const t = Math.PI - (i / 8) * Math.PI;
+      pts.push(fp(face, uc + Math.cos(t) * wU / 2, springV + Math.sin(t) * archV));
+    }
+    pts.push(fp(face, uc + wU / 2, springV), fp(face, uc + wU / 2, vBot));
+    return { pts, wU, springV, topV: vBot + hWorld / house.h };
+  };
+
+  const drawWindow = (face, uc) => {
+    const vBot = 0.40;
+    const wW = 23, hW = 35;
+    const c = fp(face, uc, vBot + (hW / house.h) / 2);
+    if (house.lit) {
+      const r = Math.min(52 * hs, 90);
+      const glow = ctx.createRadialGradient(c.x, c.y, 1, c.x, c.y, r);
+      glow.addColorStop(0, "rgba(255,206,110,0.5)");
+      glow.addColorStop(1, "rgba(255,206,110,0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath(); ctx.arc(c.x, c.y, r, 0, Math.PI * 2); ctx.fill();
+    }
+    // Timber frame, then the pane inset inside it.
+    polygon(ctx, archPoints(face, uc, vBot - 3 / house.h, wW + 8, hW + 6).pts, "#5d3f27");
+    const pane = archPoints(face, uc, vBot, wW, hW);
+    if (house.lit) {
+      const g = ctx.createLinearGradient(c.x, c.y - hW * hs / 2, c.x, c.y + hW * hs / 2);
+      g.addColorStop(0, "#fff3c4"); g.addColorStop(0.55, "#ffd98a"); g.addColorStop(1, "#f2a94e");
+      polygon(ctx, pane.pts, g);
+    } else {
+      polygon(ctx, pane.pts, "#5d6a86");
+    }
+    // Curtain swag across the arch, thin mullions (a real window grid,
+    // not the old bold cross), and a sill with a flower box.
+    const swag = [];
+    for (let i = 0; i <= 6; i++) {
+      const u = uc - pane.wU / 2 + (i / 6) * pane.wU;
+      swag.push(fp(face, u, pane.topV - 0.10 - Math.sin((i / 6) * Math.PI) * 0.07));
+    }
+    swag.push(fp(face, uc + pane.wU / 2, pane.topV), fp(face, uc - pane.wU / 2, pane.topV));
+    polygon(ctx, swag, house.lit ? "rgba(190,90,50,0.5)" : "rgba(40,46,70,0.45)");
+    const mw = Math.max(1, 1.7 * hs);
+    line(face, uc, vBot, uc, pane.topV - 0.02, "rgba(93,63,39,0.9)", mw);
+    line(face, uc - pane.wU / 2, pane.springV, uc + pane.wU / 2, pane.springV, "rgba(93,63,39,0.9)", mw);
+    quad(face, uc - pane.wU / 2 - 5 / face.len, vBot - 6 / house.h,
+      uc + pane.wU / 2 + 5 / face.len, vBot - 1.5 / house.h, "#8a6844");
+    if (hs > 0.25) {
+      ctx.fillStyle = "#5f7d3a";
+      for (let i = -1; i <= 1; i++) {
+        const p = fp(face, uc + i * pane.wU * 0.3, vBot - 4 / house.h);
+        ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(1.5, 3.2 * hs), 0, Math.PI * 2); ctx.fill();
+      }
+    }
+  };
+
+  const drawDoor = (face, uc) => {
+    const wW = 31, hW = 62; // ~one courier tall, properly wide
+    polygon(ctx, archPoints(face, uc, 0, wW + 9, hW + 5).pts, "#5d3f27");
+    const door = archPoints(face, uc, 0, wW, hW);
+    polygon(ctx, door.pts, "#7a4a2c");
+    // Planks, a small lit fanlight in the arch, knob and step.
+    for (const du of [-0.25, 0, 0.25]) {
+      line(face, uc + du * door.wU, 0.02, uc + du * door.wU, door.springV,
+        "rgba(60,36,18,0.55)", Math.max(1, 1.5 * hs));
+    }
+    const fan = archPoints(face, uc, door.springV - 2 / house.h, wW - 10, (door.topV - door.springV) * house.h + 2);
+    polygon(ctx, fan.pts, house.lit ? "#ffd98a" : "#5d6a86");
+    const knob = fp(face, uc + door.wU * 0.34, 0.30);
+    ctx.fillStyle = "#e8c476";
+    ctx.beginPath(); ctx.arc(knob.x, knob.y, Math.max(1.4, 2.6 * hs), 0, Math.PI * 2); ctx.fill();
+    const s0 = fp(face, uc - door.wU / 2 - 6 / face.len, 0);
+    const s1 = fp(face, uc + door.wU / 2 + 6 / face.len, 0);
+    polygon(ctx, [s0, s1,
+      { x: s1.x, y: s1.y + 7 * hs }, { x: s0.x, y: s0.y + 7 * hs }], "#9a8468");
+    // Lantern beside the door on a bracket.
+    const lu = uc + door.wU / 2 + 13 / face.len;
+    const lp = fp(face, lu, 0.58);
+    line(face, lu - 8 / face.len, 0.66, lu, 0.66, "#5d3f27", Math.max(1, 2 * hs));
+    if (house.lit) {
+      const r = Math.min(34 * hs, 60);
+      const glow = ctx.createRadialGradient(lp.x, lp.y, 1, lp.x, lp.y, r);
+      glow.addColorStop(0, "rgba(255,214,130,0.65)");
+      glow.addColorStop(1, "rgba(255,214,130,0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath(); ctx.arc(lp.x, lp.y, r, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.fillStyle = "#5d3f27";
+    ctx.fillRect(lp.x - 4.5 * hs, lp.y - 7 * hs, 9 * hs, 13 * hs);
+    ctx.fillStyle = house.lit ? "#ffe9b0" : "#5d6a86";
+    ctx.fillRect(lp.x - 3 * hs, lp.y - 5 * hs, 6 * hs, 9 * hs);
+  };
+
+  // Walls far-to-near so details land on the faces the camera can see.
+  const seed = Math.abs(Math.sin(house.x * 12.9898 + house.z * 78.233)) % 1;
+  const ordered = [...faces].sort((f1, f2) =>
+    (base[f2.a].depth + base[f2.b].depth) - (base[f1.a].depth + base[f1.b].depth));
+  for (const face of ordered) {
+    polygon(ctx, [base[face.a], base[face.b], top[face.b], top[face.a]], face.shade);
+    if (hs <= 0.04) continue;
+    // Stone skirt at the foot, timber beam under the eaves, corner posts:
+    // the wall stops being a blank slab and the house sits on the ground.
+    quad(face, 0, 0, 1, 0.13, "rgba(122,92,62,0.5)");
+    line(face, 0, 0.13, 1, 0.13, "rgba(90,64,40,0.45)", Math.max(1, 1.6 * hs));
+    quad(face, 0, 0.93, 1, 1, "rgba(107,74,48,0.32)");
+    quad(face, 0, 0, 3.5 / face.len, 1, "rgba(107,74,48,0.25)");
+    quad(face, 1 - 3.5 / face.len, 0, 1, 1, "rgba(107,74,48,0.25)");
+    // Faint plaster patches so big walls have a surface.
+    for (let i = 0; i < 3; i++) {
+      const u = 0.15 + ((seed * 7 + i * 0.31) % 0.7);
+      const v = 0.25 + ((seed * 13 + i * 0.23) % 0.55);
+      const p = fp(face, u, v);
+      ctx.fillStyle = i % 2 ? "rgba(120,90,55,0.07)" : "rgba(255,250,235,0.10)";
       ctx.beginPath();
-      ctx.moveTo(top[1].x + (ridgeA.x - top[1].x) * t, top[1].y + (ridgeA.y - top[1].y) * t);
-      ctx.lineTo(top[2].x + (ridgeB.x - top[2].x) * t, top[2].y + (ridgeB.y - top[2].y) * t);
+      ctx.ellipse(p.x, p.y, 16 * hs, 9 * hs, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    if (face.kind === "door") {
+      drawDoor(face, 0.30);
+      drawWindow(face, 0.72);
+    } else {
+      drawWindow(face, 0.30);
+      drawWindow(face, 0.70);
+    }
+  }
+
+  // Gables, then roof slopes over the eaves with fascia thickness.
+  polygon(ctx, [top[0], top[1], ridgeA], wall[0]);
+  polygon(ctx, [top[2], top[3], ridgeB], wall[2]);
+  polygon(ctx, [eave[0], eave[1], ridgeA], roof[1]);
+  polygon(ctx, [eave[2], eave[3], ridgeB], roof[1]);
+  polygon(ctx, [eave[1], eave[2], ridgeB, ridgeA], roof[0]);
+  polygon(ctx, [eave[3], eave[0], ridgeA, ridgeB], roof[1]);
+  if (hs > 0.04) {
+    // Fascia band under the front eave edge.
+    const f = 7 * hs;
+    polygon(ctx, [eave[1], eave[2],
+      { x: eave[2].x, y: eave[2].y + f }, { x: eave[1].x, y: eave[1].y + f }],
+      "rgba(90,50,30,0.55)");
+    polygon(ctx, [eave[2], eave[3],
+      { x: eave[3].x, y: eave[3].y + f }, { x: eave[2].x, y: eave[2].y + f }],
+      "rgba(90,50,30,0.4)");
+    // Tile rows on the main slope and a sunlit ridge cap.
+    ctx.strokeStyle = "rgba(70,35,20,0.22)";
+    ctx.lineWidth = Math.max(1, 2.2 * hs);
+    for (const t of [0.28, 0.52, 0.76]) {
+      ctx.beginPath();
+      ctx.moveTo(lerp(eave[1].x, ridgeA.x, t), lerp(eave[1].y, ridgeA.y, t));
+      ctx.lineTo(lerp(eave[2].x, ridgeB.x, t), lerp(eave[2].y, ridgeB.y, t));
       ctx.stroke();
     }
-    // Sunlit ridge cap.
-    ctx.strokeStyle = "rgba(255,230,190,0.65)";
-    ctx.lineWidth = Math.max(1.2, 3 * top[1].scale);
-    ctx.beginPath();
-    ctx.moveTo(ridgeA.x, ridgeA.y);
-    ctx.lineTo(ridgeB.x, ridgeB.y);
-    ctx.stroke();
-  }
-  const hs = top[1].scale;
-  if (hs > 0.035) {
-    // Chimney with a lazy smoke curl, door, and warm window lanterns.
+    ctx.strokeStyle = "rgba(255,230,190,0.7)";
+    ctx.lineWidth = Math.max(1.4, 3.4 * hs);
+    ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(ridgeA.x, ridgeA.y); ctx.lineTo(ridgeB.x, ridgeB.y); ctx.stroke();
+    // Chimney with cap and a lazy smoke curl, seated on the ridge.
+    const cx = lerp(ridgeA.x, ridgeB.x, 0.68);
+    const cy = lerp(ridgeA.y, ridgeB.y, 0.68);
     ctx.fillStyle = "#8a6a52";
-    ctx.fillRect(ridgeA.x + 18*hs, ridgeA.y - 30*hs, 13*hs, 34*hs);
-    for (let i=0;i<4;i++){
-      ctx.fillStyle = `rgba(255,244,226,${0.2 - i*0.04})`;
+    ctx.fillRect(cx - 7 * hs, cy - 34 * hs, 14 * hs, 36 * hs);
+    ctx.fillStyle = "#6f5340";
+    ctx.fillRect(cx - 9.5 * hs, cy - 38 * hs, 19 * hs, 6 * hs);
+    for (let i = 0; i < 4; i++) {
+      ctx.fillStyle = `rgba(255,244,226,${0.16 - i * 0.032})`;
       ctx.beginPath();
-      ctx.ellipse(ridgeA.x+(24+i*8)*hs, ridgeA.y-(36+i*11)*hs, (4.5+i*2.2)*hs, (3+i*1.5)*hs, 0, 0, Math.PI*2);
+      ctx.ellipse(cx + (3 + i * 7) * hs, cy - (44 + i * 10) * hs,
+        (4.5 + i * 2.2) * hs, (3 + i * 1.5) * hs, 0, 0, Math.PI * 2);
       ctx.fill();
-    }
-    ctx.fillStyle = "#6b4a30";
-    // Door 58 units tall: just under one courier (~63), footed on the
-    // ground and interpolated onto the wall face so it never floats
-    // beside the house at glancing angles.
-    const doorX = top[2].x + (top[3].x - top[2].x) * 0.16;
-    const doorTopY = top[2].y + (top[3].y - top[2].y) * 0.16;
-    ctx.fillRect(doorX, doorTopY + (house.h - 58)*hs, 24*hs, 58*hs);
-  }
-  if (hs > 0.05 && hs < 1.35) {
-    // Arched warm windows: a glowing pane with a sill and a soft halo.
-    // (The old flat rectangle with cross mullions read as a "+" sign.)
-    const s = hs;
-    for (const [wx, wy] of [
-      [top[1].x + (top[2].x - top[1].x) * 0.38 - 10 * s, top[1].y + (top[2].y - top[1].y) * 0.38 + 26 * s],
-      [top[2].x + (top[3].x - top[2].x) * 0.42 - 10 * s, top[2].y + (top[3].y - top[2].y) * 0.42 + 26 * s],
-    ]) {
-      const ww = 19 * s;
-      const wh = 27 * s;
-      if (house.lit) {
-        const glow = ctx.createRadialGradient(wx + ww / 2, wy + wh / 2, 1, wx + ww / 2, wy + wh / 2, 52 * s);
-        glow.addColorStop(0, "rgba(255,206,110,0.8)");
-        glow.addColorStop(1, "rgba(255,206,110,0)");
-        ctx.fillStyle = glow;
-        ctx.beginPath();
-        ctx.arc(wx + ww / 2, wy + wh / 2, 52 * s, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      // Timber frame with an arched top.
-      ctx.beginPath();
-      ctx.moveTo(wx - 2.5 * s, wy + wh);
-      ctx.lineTo(wx - 2.5 * s, wy + ww / 2);
-      ctx.arc(wx + ww / 2, wy + ww / 2, ww / 2 + 2.5 * s, Math.PI, 0);
-      ctx.lineTo(wx + ww + 2.5 * s, wy + wh);
-      ctx.closePath();
-      ctx.fillStyle = "#6b4a30";
-      ctx.fill();
-      // Pane: warm gradient when lit, dusk glass when dark.
-      ctx.beginPath();
-      ctx.moveTo(wx, wy + wh);
-      ctx.lineTo(wx, wy + ww / 2);
-      ctx.arc(wx + ww / 2, wy + ww / 2, ww / 2, Math.PI, 0);
-      ctx.lineTo(wx + ww, wy + wh);
-      ctx.closePath();
-      if (house.lit) {
-        const pane = ctx.createLinearGradient(wx, wy, wx, wy + wh);
-        pane.addColorStop(0, "#fff3c4");
-        pane.addColorStop(0.55, "#ffd98a");
-        pane.addColorStop(1, "#f2a94e");
-        ctx.fillStyle = pane;
-      } else {
-        ctx.fillStyle = "#5d6a86";
-      }
-      ctx.fill();
-      // Curtain swag across the top of the pane, and a sill below.
-      ctx.beginPath();
-      ctx.moveTo(wx, wy + ww * 0.42);
-      ctx.quadraticCurveTo(wx + ww / 2, wy + ww * 0.95, wx + ww, wy + ww * 0.42);
-      ctx.lineTo(wx + ww, wy);
-      ctx.lineTo(wx, wy);
-      ctx.closePath();
-      ctx.fillStyle = house.lit ? "rgba(190,90,50,0.55)" : "rgba(40,46,70,0.5)";
-      ctx.fill();
-      ctx.fillStyle = "#7d5a38";
-      ctx.fillRect(wx - 4 * s, wy + wh, ww + 8 * s, 4 * s);
     }
   }
 }
