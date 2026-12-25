@@ -9,8 +9,12 @@ export function drawCourier(ctx, view, player, time) {
   const groundY = view.h * 0.965;
   const lift = player.altitude > 4 ? Math.min(120, player.altitude * 0.22) : 0;
   const bob = Math.sin(time * (3 + speedShare * 7)) * (2.5 + speedShare * 3);
-  const cy = groundY - 128 - lift + bob;
-  const scale = view.h / 800;
+  // World-scale anchor: the camera rides 300 units behind the courier with
+  // focal = h * 1.12, so at 800p a 0.70 hero is ~187px tall ≈ 63 world
+  // units — about 1/2 to 1/3 the height of a house (115–187 units incl.
+  // roof). At full scale the courier read as tall as the buildings behind.
+  const scale = (view.h / 800) * 0.7;
+  const cy = groundY - 150 * scale - lift + bob;
 
   // Shadow stays on the ground and shrinks as the bike climbs.
   ctx.beginPath();

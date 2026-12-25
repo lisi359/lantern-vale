@@ -282,7 +282,7 @@ export function drawWorldObjects(ctx, view, camera, player, state, time) {
     if (p) drawables.push({ depth: p.depth, draw: () => drawHouse(ctx, view, camera, house) });
   }
   for (const town of TOWNS) {
-    const p = camera.project(town.x, 210, town.z, view);
+    const p = camera.project(town.x, 235, town.z, view);
     if (p && p.depth < 2600) {
       drawables.push({ depth: p.depth + 400, draw: () => drawPlaceLabel(ctx, p, town.name, "#fff2d8") });
     }
@@ -346,9 +346,10 @@ function drawSceneryItem(ctx, item, p, time) {
       ], "rgba(255,255,255,0.45)");
     }
   } else if (item.kind === "tree") {
+    // ~120 units at size 1 (was 143): about two couriers, below roofline.
     ctx.fillStyle = "#6d4a2f";
-    ctx.fillRect(-4 * s, -48 * s, 8 * s, 48 * s);
-    for (const [y, r, color] of [[-64, 40, "#4d7c43"], [-96, 31, "#5d8f4e"], [-122, 21, "#6fa35a"]]) {
+    ctx.fillRect(-4 * s, -40 * s, 8 * s, 40 * s);
+    for (const [y, r, color] of [[-54, 34, "#4d7c43"], [-80, 26, "#5d8f4e"], [-102, 18, "#6fa35a"]]) {
       ctx.beginPath();
       ctx.arc(0, y * s, r * s, 0, Math.PI * 2);
       ctx.fillStyle = color;
@@ -360,13 +361,13 @@ function drawSceneryItem(ctx, item, p, time) {
     ctx.lineCap = "round";
     ctx.beginPath();
     ctx.moveTo(0, 0);
-    ctx.lineTo(0, -76 * s);
-    ctx.moveTo(0, -46 * s);
-    ctx.lineTo(-24 * s, -46 * s);
-    ctx.lineTo(-24 * s, -66 * s);
-    ctx.moveTo(0, -56 * s);
-    ctx.lineTo(23 * s, -56 * s);
-    ctx.lineTo(23 * s, -78 * s);
+    ctx.lineTo(0, -60 * s);
+    ctx.moveTo(0, -36 * s);
+    ctx.lineTo(-20 * s, -36 * s);
+    ctx.lineTo(-20 * s, -52 * s);
+    ctx.moveTo(0, -44 * s);
+    ctx.lineTo(19 * s, -44 * s);
+    ctx.lineTo(19 * s, -62 * s);
     ctx.stroke();
   } else if (item.kind === "bone") {
     ctx.strokeStyle = "#f4ead2";
@@ -438,7 +439,8 @@ function drawHouse(ctx, view, camera, house) {
     ctx.fillStyle = "rgba(255,244,226,0.34)";
     for (let i=0;i<3;i++){ ctx.beginPath(); ctx.arc(ridgeA.x+(24+i*9)*hs, ridgeA.y-(38+i*15)*hs, (7+i*4)*hs, 0, Math.PI*2); ctx.fill(); }
     ctx.fillStyle = "#6b4a30";
-    ctx.fillRect(top[2].x - 58*hs, top[2].y + 38*hs, 20*hs, 44*hs);
+    // Door 58 units tall: just under one courier (~63), footed on the ground.
+    ctx.fillRect(top[2].x - 58*hs, top[2].y + (house.h - 58)*hs, 24*hs, 58*hs);
   }
   if (house.lit && hs > 0.05) {
     const s = hs;
@@ -446,9 +448,9 @@ function drawHouse(ctx, view, camera, house) {
       const glow = ctx.createRadialGradient(wx+7*s, wy+9*s, 1, wx+7*s, wy+9*s, 44*s);
       glow.addColorStop(0,"rgba(255,214,130,0.75)"); glow.addColorStop(1,"rgba(255,214,130,0)");
       ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(wx+7*s, wy+9*s, 44*s, 0, Math.PI*2); ctx.fill();
-      ctx.fillStyle = "#ffe2a0"; ctx.fillRect(wx, wy, 15*s, 19*s);
+      ctx.fillStyle = "#ffe2a0"; ctx.fillRect(wx, wy, 17*s, 22*s);
       ctx.fillStyle = "rgba(107,74,48,0.85)";
-      ctx.fillRect(wx+6*s, wy, 2.4*s, 19*s); ctx.fillRect(wx, wy+8*s, 15*s, 2.4*s);
+      ctx.fillRect(wx+7*s, wy, 2.4*s, 22*s); ctx.fillRect(wx, wy+10*s, 17*s, 2.4*s);
     }
   }
 }

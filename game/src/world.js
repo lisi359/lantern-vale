@@ -111,13 +111,16 @@ export function housesFor(town, townIndex) {
   const count = townIndex === 0 ? 11 : 7;
   for (let i = 0; i < count; i++) {
     const angle = (i / count) * Math.PI * 2 + rand() * 0.5;
-    const radius = 90 + rand() * 210;
+    const radius = 110 + rand() * 220;
     houses.push({
       x: town.x + Math.cos(angle) * radius,
       z: town.z + Math.sin(angle) * radius,
-      w: 70 + rand() * 70,
-      d: 70 + rand() * 60,
-      h: 55 + rand() * 85,
+      // Sized against the courier (~63 world units tall, see hero.js):
+      // walls 88–140 plus roof put a house at 115–187 units overall,
+      // roughly two to three couriers — no more person-sized houses.
+      w: 84 + rand() * 62,
+      d: 80 + rand() * 55,
+      h: 88 + rand() * 52,
       rot: rand() * Math.PI,
       roofs: town.roofs,
       lit: rand() > 0.35,
