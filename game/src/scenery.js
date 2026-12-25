@@ -618,7 +618,7 @@ export function drawWorldObjects(ctx, view, camera, player, state, time) {
     }
   }
   for (const mark of LANDMARKS) {
-    if (!nearSq(mark.x, mark.z, 3200 * 3200)) continue;
+    if (!nearSq(mark.x, mark.z, 2600 * 2600)) continue;
     const p = camera.project(mark.x, 0, mark.z, view);
     if (p && p.depth > 480) {
       drawables.push({ depth: p.depth, draw: () => drawLandmark(ctx, view, camera, mark, time) });
@@ -833,7 +833,7 @@ const LANDMARKS = [
 function drawLandmark(ctx, view, camera, mark, time) {
   const base = camera.project(mark.x, 0, mark.z, view);
   if (!base) return;
-  const u = Math.max(0.2, base.scale * 2.2); // screen px per world unit-ish
+  const u = Math.max(0.08, base.scale * 0.55); // screen px per world unit
   const shadow = (w) => {
     ctx.fillStyle = "rgba(60,44,30,0.30)";
     ctx.beginPath();
