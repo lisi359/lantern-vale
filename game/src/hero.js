@@ -2,23 +2,36 @@
 // This is the figure the cover screenshot is judged by, so it carries the
 // story: cloak, scarf, parcel box, glowing thrusters and glide wings.
 
-export function drawCourier(ctx, view, player, time) {
+export function drawCourier(ctx, view, player, time, camera) {
   const speedShare = Math.min(1, Math.abs(player.speed) / 620);
   const lean = player.lean * (0.35 + speedShare * 0.65);
   const cx = view.w * 0.5 + lean * view.w * 0.035;
   const groundY = view.h * 0.965;
   const lift = player.altitude > 4 ? Math.min(120, player.altitude * 0.22) : 0;
   const bob = Math.sin(time * (3 + speedShare * 7)) * (2.5 + speedShare * 3);
-  // World-scale anchor: the camera rides 300 units behind the courier with
-  // focal = h * 1.12, so at 800p a 0.70 hero is ~187px tall ≈ 63 world
-  // units — about 1/2 to 1/3 the height of a house (115–187 units incl.
-  // roof). At full scale the courier read as tall as the buildings behind.
-  const scale = (view.h / 800) * 0.7;
+  // World-scale anchor: the courier must shrink exactly like the world
+  // when the chase camera pulls back or the focal length changes. The
+  // camera rides 300 units behind at fov 1 (360 in a glide at fov 1.08,
+  // fov 0.82 under boost), and world objects scale by focal/depth — so
+  // the hero scale carries the same (300/back)*fov factor. A fixed
+  // screen-space hero stayed giant in a glide while houses, trees and
+  // villagers all shrank away beneath it. Base 0.58 at 800p makes the
+  // figure ~155px tall riding, ~140px gliding: clearly below the
+  // 115–187-unit houses and 120-unit trees, comparable to a villager
+  // (~58 units) at the same depth.
+  const back = player.mode === "glide" ? 360 : 300;
+  const cameraFactor = (300 / back) * (camera?.fov || 1);
+  // Portrait phones: height alone would keep the desktop-sized figure
+  // on a 390-wide screen, wings spanning most of the frame. Ease the
+  // scale down with width below 760 so the courier stays in proportion
+  // to the narrower view (desktop framing is untouched).
+  const widthFit = Math.min(1, Math.sqrt(view.w / 760));
+  const scale = (view.h / 800) * 0.58 * cameraFactor * widthFit;
   const cy = groundY - 150 * scale - lift + bob;
 
   // Shadow stays on the ground and shrinks as the bike climbs.
   ctx.beginPath();
-  ctx.ellipse(cx, groundY - 6, (150 - lift * 0.45) * scale, 24 * scale, 0, 0, Math.PI * 2);
+  ctx.ellipse(cx, groundY - 6, (118 - lift * 0.45) * scale, 24 * scale, 0, 0, Math.PI * 2);
   ctx.fillStyle = `rgba(60,38,20,${0.34 - Math.min(0.2, lift / 600)})`;
   ctx.fill();
 
@@ -38,13 +51,15 @@ function drawRidingCourier(ctx, player, time, speedShare) {
   const flutter = Math.sin(time * (6 + speedShare * 10)) * (4 + speedShare * 9);
   const gliding = player.mode === "glide";
 
-  // Glide wings unfold from the bike's spine.
+  // Glide wings unfold from the bike's spine. Span is 456 local units:
+  // at glide scale that is ~235px on a 1280-wide screen (under a fifth
+  // of the frame), not the old 610-unit span that read wider than a house.
   if (gliding) {
     for (const side of [-1, 1]) {
       ctx.beginPath();
       ctx.moveTo(side * 18, -38);
-      ctx.quadraticCurveTo(side * 215, -96 - flutter, side * 305, -34 + flutter);
-      ctx.quadraticCurveTo(side * 190, -6, side * 40, 26);
+      ctx.quadraticCurveTo(side * 162, -88 - flutter, side * 228, -30 + flutter);
+      ctx.quadraticCurveTo(side * 142, -4, side * 40, 26);
       ctx.closePath();
       ctx.fillStyle = side < 0 ? "#e2703a" : "#ef8148";
       ctx.fill();
@@ -53,7 +68,7 @@ function drawRidingCourier(ctx, player, time, speedShare) {
       ctx.stroke();
       ctx.beginPath();
       ctx.moveTo(side * 30, -30);
-      ctx.lineTo(side * 288, -38 + flutter);
+      ctx.lineTo(side * 214, -34 + flutter);
       ctx.strokeStyle = "rgba(255,220,170,0.8)";
       ctx.lineWidth = 3;
       ctx.stroke();

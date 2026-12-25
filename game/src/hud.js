@@ -203,6 +203,11 @@ function drawMapContents(ctx, box, player, state, detailed) {
         // under its square so the two never overlap.
         ctx.textAlign = "center";
         ctx.fillText(town.name, p.x + 34, p.y + 38);
+      } else if (town.name === "Windmill Farm" || town.name === "Dune Post") {
+        // These towns sit just above their beacons, so a rightward label
+        // lands on the beacon's name; run it leftward instead.
+        ctx.textAlign = "right";
+        ctx.fillText(town.name, p.x - 9, p.y + 5);
       } else {
         ctx.textAlign = "left";
         ctx.fillText(town.name, p.x + 9, p.y + 5);

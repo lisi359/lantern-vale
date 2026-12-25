@@ -565,7 +565,7 @@ function frame(now) {
   drawSky(ctx, view, camera, state, clock);
   drawGround(ctx, view, camera, player, state);
   drawWorldObjects(ctx, view, camera, player, state, clock);
-  drawCourier(ctx, view, player, clock);
+  drawCourier(ctx, view, player, clock, camera);
   // Vignette focuses the eye; it deepens with speed for a sense of rush.
   const rush = Math.min(1, Math.abs(player.speed) / 850);
   const vg = ctx.createRadialGradient(view.w/2, view.h/2, Math.min(view.w, view.h)*0.42, view.w/2, view.h/2, Math.max(view.w, view.h)*0.72);
