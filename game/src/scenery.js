@@ -521,6 +521,37 @@ function drawRoad(ctx, view, camera, player, time = 0) {
       { x: p.x + r * 0.5, y: p.y - r * 1.35 }, { x: p.x - r * 0.5, y: p.y - r * 1.35 }], shade("#5d4630", 0.1));
   }
 
+  // Route signposts: every few road points a wooden board names the
+  // next landmark ahead with an arrow, so guidance lives in the world
+  // instead of only in the HUD. Screen-space arrow flips with heading.
+  for (let i = 2; i < points.length - 4; i += 5) {
+    const [ax, az] = points[i];
+    if (Math.hypot(ax - player.x, az - player.z) > 1800 || zoneAt(ax, az) === "lake") continue;
+    const [bx, bz] = points[i + 4];
+    const dl = Math.hypot(bx - ax, bz - az) || 1;
+    const sx = ax + (-(bz - az) / dl) * 58, sz = az + ((bx - ax) / dl) * 58;
+    const ahead = [...BEACONS, ...TOWNS]
+      .sort((a, b) => Math.hypot(a.x - bx, a.z - bz) - Math.hypot(b.x - bx, b.z - bz))[0];
+    const label = ahead.name.replace(" Beacon", "");
+    const foot = camera.project(sx, 0, sz, view);
+    const top = camera.project(sx, 96, sz, view);
+    const next = camera.project(bx, 0, bz, view);
+    if (!foot || !top || foot.depth < 400) continue;
+    const sc = Math.max(0.4, Math.min(1.7, top.scale * 2.4));
+    const dir = next && next.x < top.x ? -1 : 1;
+    shadow(ctx, foot, 15 * sc);
+    ctx.fillStyle = "#5d4630";
+    ctx.fillRect(top.x - 3 * sc, top.y, 6 * sc, foot.y - top.y);
+    ctx.font = `700 ${Math.round(16 * sc)}px Georgia, serif`;
+    const bw = ctx.measureText(label).width + 44 * sc;
+    const x0 = top.x - bw / 2, x1 = top.x + bw / 2;
+    polygon(ctx, [{x:x0,y:top.y-17*sc},{x:x1,y:top.y-17*sc},
+      {x:x1+dir*14*sc,y:top.y-2*sc},{x:x1,y:top.y+13*sc},{x:x0,y:top.y+13*sc}], "#7a5636");
+    polygon(ctx, [{x:x0,y:top.y-17*sc},{x:x1,y:top.y-17*sc},
+      {x:x1+dir*14*sc,y:top.y-2*sc},{x:x0,y:top.y-2*sc}], "#966f45");
+    ctx.fillStyle = "#fff2d8"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText((dir > 0 ? label + " \u2192" : "\u2190 " + label), top.x, top.y - 2 * sc);
+  }
   // Wooden signposts at town edges naming the settlement, so the road
   // reads as a travelled route between named places.
   for (const town of TOWNS) {
