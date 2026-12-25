@@ -564,7 +564,7 @@ function drawSignposts(ctx, view, camera, player) {
     const top = camera.project(sx, 78, sz, view);
     const next = camera.project(bx, 0, bz, view);
     if (!foot || !top || foot.depth < 520) continue;
-    if (placed.some((q) => Math.abs(q.x - top.x) < 170 && Math.abs(q.y - top.y) < 44)) continue;
+    if (placed.some((q) => Math.abs(q.x - top.x) < 260 && Math.abs(q.y - top.y) < 44)) continue;
     placed.push(top);
     const sc = Math.max(0.4, Math.min(1.3, top.scale * 1.7));
     const dir = next && next.x < top.x ? -1 : 1;
@@ -589,7 +589,7 @@ function drawSignposts(ctx, view, camera, player) {
     const foot = camera.project(sx, 0, sz, view);
     const top = camera.project(sx, 76, sz, view);
     if (!foot || !top || foot.depth < 520) continue;
-    if (placed.some((q) => Math.abs(q.x - top.x) < 170 && Math.abs(q.y - top.y) < 44)) continue;
+    if (placed.some((q) => Math.abs(q.x - top.x) < 260 && Math.abs(q.y - top.y) < 44)) continue;
     placed.push(top);
     const sc = Math.max(0.4, Math.min(1.3, top.scale * 1.7));
     shadow(ctx, foot, 16 * sc);
@@ -718,7 +718,7 @@ function drawSceneryItem(ctx, item, p, time) {
   shadow(ctx, p, 34 * s);
   ctx.save();
   ctx.translate(p.x, p.y);
-  ctx.rotate(item.lean * 0.4);
+  ctx.rotate(item.kind === "fence" || item.kind === "crop" ? 0 : item.lean * 0.4);
   if (item.kind === "pillar" || item.kind === "arch") {
     // Three column faces (lit / mid / shade) plus a cap slab with depth.
     const w = 33 * s;

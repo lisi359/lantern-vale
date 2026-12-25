@@ -75,7 +75,7 @@ function buildScenery() {
   for (let i = 0; i < 1450; i++) {
     const x = WORLD.minX + rand() * (WORLD.maxX - WORLD.minX);
     const z = WORLD.minZ + rand() * (WORLD.maxZ - WORLD.minZ);
-    if (TOWNS.some((t) => Math.hypot(t.x - x, t.z - z) < 330)) continue;
+    if (TOWNS.some((t) => Math.hypot(t.x - x, t.z - z) < 430)) continue;
     if (BEACONS.some((b) => Math.hypot(b.x - x, b.z - z) < 260)) continue;
     const kinds = kindsByZone[zoneAt(x, z)];
     const kind = kinds[Math.floor(rand() * kinds.length)];
@@ -248,6 +248,7 @@ export const HOUSES = TOWNS.flatMap((town, i) => housesFor(town, i));
 const clearOfHousesAndRoad = RAW_SCENERY.filter((item) =>
   // No cactus in or on the lake shore.
   !(item.kind === "cactus" && Math.hypot(item.x + 1450, item.z - 1250) < 980)
+  && !(item.kind === "cactus" && TOWNS.some((t) => Math.hypot(t.x - item.x, t.z - item.z) < 760))
   &&
   HOUSES.every((h) => Math.hypot(h.x - item.x, h.z - item.z) > 128)
   && ROAD.slice(0, -1).every((a, i) => {
@@ -261,7 +262,7 @@ export const SCENERY = [];
 for (const item of clearOfHousesAndRoad) {
   const wide = WIDE_KINDS.has(item.kind);
   const clash = SCENERY.some((kept) => {
-    const need = wide || WIDE_KINDS.has(kept.kind) ? 165 : 92;
+    const need = wide || WIDE_KINDS.has(kept.kind) ? 205 : 112;
     const dx = kept.x - item.x, dz = kept.z - item.z;
     return dx * dx + dz * dz < need * need;
   });
