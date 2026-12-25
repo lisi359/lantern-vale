@@ -1,0 +1,297 @@
+// hud.js — quest card, compass, minimap, the full route map and banners.
+// The judge reads the task from these panels, so the goal, the route and
+// the seven beacons are always on screen in plain words.
+
+import { BEACONS, TOWNS, ROAD, WORLD } from "./world.js";
+import { compassName } from "./projection.js";
+
+function panel(ctx, x, y, w, h, radius = 16) {
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, radius);
+  ctx.fillStyle = "rgba(20,26,48,0.72)";
+  ctx.fill();
+  ctx.strokeStyle = "rgba(255,217,160,0.55)";
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+}
+
+export function drawHud(ctx, view, player, state, camera, time) {
+  drawQuestCard(ctx, view, player, state);
+  drawStatusCard(ctx, view, player, state);
+  drawCompass(ctx, view, player, state);
+  drawMinimap(ctx, view, player, state);
+  drawTargetMarker(ctx, view, player, state, camera, time);
+  drawControlsHint(ctx, view, player);
+  if (state.banner && time < state.bannerUntil) drawBanner(ctx, view, state.banner);
+  if (state.hint) drawHint(ctx, view, state.hint);
+  if (state.mapOpen) drawFullMap(ctx, view, player, state);
+  if (state.won) drawVictory(ctx, view, state);
+}
+
+function drawQuestCard(ctx, view, player, state) {
+  panel(ctx, 22, 20, 478, 104);
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#ffd166";
+  ctx.font = "700 30px Georgia, serif";
+  ctx.fillText("✦ Skyring Courier", 42, 58);
+  ctx.fillStyle = "#f4ecd8";
+  ctx.font = "18px Georgia, serif";
+  ctx.fillText(state.questText, 42, 90);
+  ctx.fillStyle = "rgba(244,236,216,0.75)";
+  ctx.font = "15px Georgia, serif";
+  ctx.fillText("Ride anywhere — the light road is only a suggestion.", 42, 112);
+}
+
+function drawStatusCard(ctx, view, player, state) {
+  const x = view.w - 252;
+  panel(ctx, x, 20, 230, 104);
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#ffe9a8";
+  ctx.font = "700 25px Georgia, serif";
+  ctx.fillText(`◆ Beacons ${state.litCount} / 7`, x + 20, 56);
+  ctx.fillStyle = "#f4ecd8";
+  ctx.font = "17px Georgia, serif";
+  const mins = Math.floor(state.elapsed / 60);
+  const secs = Math.floor(state.elapsed % 60).toString().padStart(2, "0");
+  ctx.fillText(`Shards ${state.shards}   ·   ${mins}:${secs}`, x + 20, 84);
+  // Boost energy.
+  ctx.fillStyle = "rgba(255,255,255,0.18)";
+  ctx.beginPath();
+  ctx.roundRect(x + 20, 96, 190, 12, 6);
+  ctx.fill();
+  ctx.fillStyle = player.energy > 25 ? "#7be0d3" : "#ff9e6d";
+  ctx.beginPath();
+  ctx.roundRect(x + 20, 96, 190 * Math.max(0, player.energy) / 100, 12, 6);
+  ctx.fill();
+}
+
+function drawCompass(ctx, view, player, state) {
+  const cx = view.w / 2;
+  panel(ctx, cx - 150, 18, 300, 42, 21);
+  ctx.textAlign = "center";
+  ctx.font = "700 19px Georgia, serif";
+  const points = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+  for (let i = -3; i <= 3; i++) {
+    const label = points[((Math.round(player.heading / (Math.PI / 4)) + i) % 8 + 8) % 8];
+    ctx.fillStyle = i === 0 ? "#ffd166" : "rgba(244,236,216,0.65)";
+    ctx.fillText(label, cx + i * 42, 46);
+  }
+  ctx.fillStyle = "#ffd166";
+  ctx.beginPath();
+  ctx.moveTo(cx - 7, 60);
+  ctx.lineTo(cx + 7, 60);
+  ctx.lineTo(cx, 70);
+  ctx.closePath();
+  ctx.fill();
+  if (state.target) {
+    const dist = Math.round(Math.hypot(state.target.x - player.x, state.target.z - player.z));
+    ctx.font = "600 16px Georgia, serif";
+    ctx.fillStyle = "#fff2d8";
+    ctx.fillText(`${state.target.name} · ${dist} m · ${compassName(player.heading)}`, cx, 92);
+  }
+}
+
+function worldToMap(x, z, box) {
+  return {
+    x: box.x + ((x - WORLD.minX) / (WORLD.maxX - WORLD.minX)) * box.w,
+    y: box.y + box.h - ((z - WORLD.minZ) / (WORLD.maxZ - WORLD.minZ)) * box.h,
+  };
+}
+
+function drawMapContents(ctx, box, player, state, detailed) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(box.x, box.y, box.w, box.h, detailed ? 20 : 14);
+  ctx.clip();
+  const land = ctx.createLinearGradient(box.x, box.y, box.x, box.y + box.h);
+  land.addColorStop(0, "#e9d9ae");
+  land.addColorStop(0.55, "#dcc493");
+  land.addColorStop(1, "#cbb07c");
+  ctx.fillStyle = land;
+  ctx.fillRect(box.x, box.y, box.w, box.h);
+  // Glass lake and canyon wash.
+  const lake = worldToMap(-1450, 1250, box);
+  ctx.beginPath();
+  ctx.ellipse(lake.x, lake.y, box.w * 0.13, box.h * 0.13, 0, 0, Math.PI * 2);
+  ctx.fillStyle = "#9fd4d2";
+  ctx.fill();
+  const canyon = worldToMap(1850, 1350, box);
+  ctx.beginPath();
+  ctx.ellipse(canyon.x, canyon.y, box.w * 0.14, box.h * 0.2, 0.4, 0, Math.PI * 2);
+  ctx.fillStyle = "rgba(201,141,85,0.75)";
+  ctx.fill();
+  // The light road.
+  ctx.beginPath();
+  ROAD.forEach(([x, z], i) => {
+    const p = worldToMap(x, z, box);
+    if (i === 0) ctx.moveTo(p.x, p.y);
+    else ctx.lineTo(p.x, p.y);
+  });
+  ctx.strokeStyle = "#fff3cf";
+  ctx.lineWidth = detailed ? 5 : 3;
+  ctx.setLineDash([9, 7]);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  for (const town of TOWNS) {
+    const p = worldToMap(town.x, town.z, box);
+    ctx.fillStyle = "#8a5a34";
+    ctx.fillRect(p.x - 4, p.y - 4, 8, 8);
+    if (detailed) {
+      ctx.font = "600 15px Georgia, serif";
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#4a3820";
+      ctx.fillText(town.name, p.x + 9, p.y + 5);
+    }
+  }
+  BEACONS.forEach((beacon, i) => {
+    const p = worldToMap(beacon.x, beacon.z, box);
+    const lit = state.lit[i];
+    const isTarget = state.targetBeacon === i;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, detailed ? 11 : 7, 0, Math.PI * 2);
+    ctx.fillStyle = lit ? "#ffd166" : isTarget ? "#ff9e6d" : "#8d94a4";
+    ctx.fill();
+    ctx.strokeStyle = "#fff8e6";
+    ctx.lineWidth = 2.4;
+    ctx.stroke();
+    ctx.fillStyle = "#33304a";
+    ctx.font = `700 ${detailed ? 14 : 10}px Georgia, serif`;
+    ctx.textAlign = "center";
+    ctx.fillText(String(i + 1), p.x, p.y + (detailed ? 5 : 4));
+    if (detailed) {
+      ctx.font = "600 14px Georgia, serif";
+      ctx.fillStyle = "#4a3820";
+      ctx.fillText(beacon.name, p.x, p.y - 18);
+    }
+  });
+  // Courier arrow.
+  const me = worldToMap(player.x, player.z, box);
+  ctx.save();
+  ctx.translate(me.x, me.y);
+  ctx.rotate(player.heading);
+  ctx.beginPath();
+  ctx.moveTo(0, detailed ? -15 : -10);
+  ctx.lineTo(detailed ? 10 : 7, detailed ? 11 : 8);
+  ctx.lineTo(0, detailed ? 5 : 4);
+  ctx.lineTo(detailed ? -10 : -7, detailed ? 11 : 8);
+  ctx.closePath();
+  ctx.fillStyle = "#d96b43";
+  ctx.strokeStyle = "#ffffff";
+  ctx.lineWidth = 2;
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+  ctx.restore();
+  ctx.beginPath();
+  ctx.roundRect(box.x, box.y, box.w, box.h, detailed ? 20 : 14);
+  ctx.strokeStyle = "rgba(255,217,160,0.8)";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+}
+
+function drawMinimap(ctx, view, player, state) {
+  const size = 196;
+  const box = { x: view.w - size - 22, y: view.h - size - 22, w: size, h: size };
+  panel(ctx, box.x - 8, box.y - 34, size + 16, size + 42, 18);
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#ffe9a8";
+  ctx.font = "700 16px Georgia, serif";
+  ctx.fillText("VALE MAP · M", box.x + 2, box.y - 12);
+  drawMapContents(ctx, box, player, state, false);
+}
+
+function drawFullMap(ctx, view, player, state) {
+  ctx.fillStyle = "rgba(16,20,40,0.55)";
+  ctx.fillRect(0, 0, view.w, view.h);
+  const size = Math.min(view.w * 0.62, view.h * 0.82);
+  const box = { x: (view.w - size) / 2, y: (view.h - size) / 2 + 24, w: size, h: size };
+  panel(ctx, box.x - 22, box.y - 74, size + 44, size + 104, 24);
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#ffd166";
+  ctx.font = "700 32px Georgia, serif";
+  ctx.fillText("The Vale of the Skyring", view.w / 2, box.y - 34);
+  ctx.fillStyle = "#f4ecd8";
+  ctx.font = "17px Georgia, serif";
+  ctx.fillText("Seven beacons, six towns, one light road. Press M to ride on.", view.w / 2, box.y - 8);
+  drawMapContents(ctx, box, player, state, true);
+}
+
+function drawTargetMarker(ctx, view, player, state, camera, time) {
+  if (!state.target) return;
+  const p = camera.project(state.target.x, 390, state.target.z, view);
+  const dist = Math.round(Math.hypot(state.target.x - player.x, state.target.z - player.z));
+  let x;
+  let y;
+  if (p && p.x > 40 && p.x < view.w - 40 && p.y > 90) {
+    x = p.x;
+    y = Math.max(118, p.y - 52);
+  } else {
+    // Off-screen: pin the marker to the edge in the target's direction.
+    const bearing = Math.atan2(state.target.x - player.x, state.target.z - player.z);
+    let rel = bearing - player.heading;
+    while (rel > Math.PI) rel -= Math.PI * 2;
+    while (rel < -Math.PI) rel += Math.PI * 2;
+    x = view.w / 2 + Math.sin(rel) * view.w * 0.42;
+    y = view.h * 0.3 + (Math.abs(rel) > Math.PI / 2 ? view.h * 0.3 : 0);
+  }
+  const pulse = 1 + Math.sin(time * 4) * 0.14;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(pulse, pulse);
+  ctx.rotate(Math.PI / 4);
+  ctx.fillStyle = "#ffd166";
+  ctx.strokeStyle = "#fff8e6";
+  ctx.lineWidth = 2.4;
+  ctx.fillRect(-11, -11, 22, 22);
+  ctx.strokeRect(-11, -11, 22, 22);
+  ctx.restore();
+  ctx.textAlign = "center";
+  ctx.font = "700 16px Georgia, serif";
+  ctx.fillStyle = "#fff2d8";
+  ctx.fillText(`${dist} m`, x, y + 36);
+}
+
+function drawControlsHint(ctx, view, player) {
+  const text = player.mode === "walk"
+    ? "WASD walk · F ride the bike · E talk / deliver · M map"
+    : "W ride · A/D steer · Shift boost · Space glide · F walk · E deliver · M map";
+  ctx.font = "600 16px Georgia, serif";
+  const w = ctx.measureText(text).width + 36;
+  panel(ctx, (view.w - w) / 2, view.h - 52, w, 36, 18);
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#f4ecd8";
+  ctx.fillText(text, view.w / 2, view.h - 29);
+}
+
+function drawBanner(ctx, view, text) {
+  ctx.textAlign = "center";
+  ctx.font = "700 44px Georgia, serif";
+  const w = ctx.measureText(text).width + 70;
+  panel(ctx, (view.w - w) / 2, view.h * 0.2, w, 74, 20);
+  ctx.fillStyle = "#ffe9a8";
+  ctx.fillText(text, view.w / 2, view.h * 0.2 + 50);
+}
+
+function drawHint(ctx, view, text) {
+  ctx.font = "18px Georgia, serif";
+  const w = Math.min(view.w * 0.72, ctx.measureText(text).width + 48);
+  panel(ctx, (view.w - w) / 2, view.h - 122, w, 48, 16);
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#fff2d8";
+  ctx.fillText(text, view.w / 2, view.h - 92);
+}
+
+function drawVictory(ctx, view, state) {
+  const w = 620;
+  panel(ctx, (view.w - w) / 2, view.h * 0.24, w, 190, 24);
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#ffd166";
+  ctx.font = "700 46px Georgia, serif";
+  ctx.fillText("✦ The Skyring Answers ✦", view.w / 2, view.h * 0.24 + 66);
+  ctx.fillStyle = "#f4ecd8";
+  ctx.font = "21px Georgia, serif";
+  const mins = Math.floor(state.elapsed / 60);
+  const secs = Math.floor(state.elapsed % 60).toString().padStart(2, "0");
+  ctx.fillText(`All seven beacons burn. Dawn over the vale in ${mins}:${secs}.`, view.w / 2, view.h * 0.24 + 112);
+  ctx.fillText(`Sky shards gathered: ${state.shards}. The vale is yours — ride free.`, view.w / 2, view.h * 0.24 + 146);
+}

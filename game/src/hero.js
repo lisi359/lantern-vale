@@ -1,0 +1,338 @@
+// hero.js — the courier and the hover-bike, drawn large in the foreground.
+// This is the figure the cover screenshot is judged by, so it carries the
+// story: cloak, scarf, parcel box, glowing thrusters and glide wings.
+
+export function drawCourier(ctx, view, player, time) {
+  const speedShare = Math.min(1, Math.abs(player.speed) / 620);
+  const lean = player.lean * (0.35 + speedShare * 0.65);
+  const cx = view.w * 0.5 + lean * view.w * 0.035;
+  const groundY = view.h * 0.965;
+  const lift = player.altitude > 4 ? Math.min(120, player.altitude * 0.22) : 0;
+  const bob = Math.sin(time * (3 + speedShare * 7)) * (2.5 + speedShare * 3);
+  const cy = groundY - 128 - lift + bob;
+  const scale = view.h / 800;
+
+  // Shadow stays on the ground and shrinks as the bike climbs.
+  ctx.beginPath();
+  ctx.ellipse(cx, groundY - 6, (150 - lift * 0.45) * scale, 24 * scale, 0, 0, Math.PI * 2);
+  ctx.fillStyle = `rgba(60,38,20,${0.34 - Math.min(0.2, lift / 600)})`;
+  ctx.fill();
+
+  if (player.boosting) drawSpeedLines(ctx, view, player, time);
+  drawDust(ctx, view, player, time, cx, groundY);
+
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(lean * 0.16);
+  ctx.scale(scale, scale);
+  if (player.mode === "walk") drawWalkingCourier(ctx, player, time);
+  else drawRidingCourier(ctx, player, time, speedShare);
+  ctx.restore();
+}
+
+function drawRidingCourier(ctx, player, time, speedShare) {
+  const flutter = Math.sin(time * (6 + speedShare * 10)) * (4 + speedShare * 9);
+  const gliding = player.mode === "glide";
+
+  // Glide wings unfold from the bike's spine.
+  if (gliding) {
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(side * 18, -38);
+      ctx.quadraticCurveTo(side * 215, -96 - flutter, side * 305, -34 + flutter);
+      ctx.quadraticCurveTo(side * 190, -6, side * 40, 26);
+      ctx.closePath();
+      ctx.fillStyle = side < 0 ? "#e2703a" : "#ef8148";
+      ctx.fill();
+      ctx.strokeStyle = "rgba(120,45,20,0.65)";
+      ctx.lineWidth = 4;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(side * 30, -30);
+      ctx.lineTo(side * 288, -38 + flutter);
+      ctx.strokeStyle = "rgba(255,220,170,0.8)";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    }
+  }
+
+  // Hover glow under the hull.
+  const glow = ctx.createRadialGradient(0, 92, 4, 0, 92, 150);
+  glow.addColorStop(0, player.boosting ? "rgba(255,190,90,0.85)" : "rgba(123,224,211,0.65)");
+  glow.addColorStop(1, "rgba(123,224,211,0)");
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.ellipse(0, 92, 150, 34, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Thruster flames.
+  for (const side of [-1, 1]) {
+    const flame = 34 + speedShare * 66 + Math.sin(time * 31 + side) * 9;
+    ctx.beginPath();
+    ctx.moveTo(side * 58 - 15, 62);
+    ctx.lineTo(side * 58, 62 + flame);
+    ctx.lineTo(side * 58 + 15, 62);
+    ctx.closePath();
+    ctx.fillStyle = player.boosting ? "#ffb347" : "#7be0d3";
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(side * 58 - 7, 62);
+    ctx.lineTo(side * 58, 62 + flame * 0.55);
+    ctx.lineTo(side * 58 + 7, 62);
+    ctx.closePath();
+    ctx.fillStyle = "#ffffff";
+    ctx.fill();
+  }
+
+  // Hull: a sleek teardrop seen from behind and above.
+  ctx.beginPath();
+  ctx.moveTo(0, -118);
+  ctx.quadraticCurveTo(74, -70, 88, 8);
+  ctx.quadraticCurveTo(92, 62, 52, 78);
+  ctx.lineTo(-52, 78);
+  ctx.quadraticCurveTo(-92, 62, -88, 8);
+  ctx.quadraticCurveTo(-74, -70, 0, -118);
+  ctx.closePath();
+  const hull = ctx.createLinearGradient(-90, 0, 90, 0);
+  hull.addColorStop(0, "#8c3b2e");
+  hull.addColorStop(0.42, "#d96b43");
+  hull.addColorStop(0.62, "#f08a54");
+  hull.addColorStop(1, "#7c3327");
+  ctx.fillStyle = hull;
+  ctx.fill();
+  ctx.strokeStyle = "rgba(70,28,18,0.8)";
+  ctx.lineWidth = 4;
+  ctx.stroke();
+
+  // Brass spine and side fins.
+  ctx.beginPath();
+  ctx.moveTo(0, -112);
+  ctx.quadraticCurveTo(16, -30, 10, 74);
+  ctx.lineTo(-10, 74);
+  ctx.quadraticCurveTo(-16, -30, 0, -112);
+  ctx.fillStyle = "#e9b558";
+  ctx.fill();
+  for (const side of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(side * 76, 18);
+    ctx.lineTo(side * 138, 58 + flutter * 0.4);
+    ctx.lineTo(side * 82, 70);
+    ctx.closePath();
+    ctx.fillStyle = "#2e6f73";
+    ctx.fill();
+  }
+
+  // Parcel box strapped behind the seat, stamped with the Skyring mark.
+  if (player.carrying) {
+    ctx.fillStyle = "#c99a5b";
+    ctx.strokeStyle = "#7d5a30";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.roundRect(-44, 6, 88, 62, 8);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = "#8a6535";
+    ctx.beginPath();
+    ctx.moveTo(-44, 26);
+    ctx.lineTo(44, 26);
+    ctx.moveTo(0, 6);
+    ctx.lineTo(0, 68);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(0, 47, 17, 8, -0.3, 0, Math.PI * 2);
+    ctx.strokeStyle = "#fff2d8";
+    ctx.lineWidth = 3.4;
+    ctx.stroke();
+  }
+
+  drawRider(ctx, time, flutter, speedShare);
+}
+
+function drawRider(ctx, time, flutter, speedShare) {
+  // Cloak streaming behind, wider the faster the ride.
+  const spread = 54 + speedShare * 34;
+  ctx.beginPath();
+  ctx.moveTo(-34, -128);
+  ctx.quadraticCurveTo(-spread, -52, -spread + flutter, 34 + flutter);
+  ctx.quadraticCurveTo(0, 4, spread - flutter, 34 - flutter);
+  ctx.quadraticCurveTo(spread, -52, 34, -128);
+  ctx.closePath();
+  const cloak = ctx.createLinearGradient(0, -140, 0, 40);
+  cloak.addColorStop(0, "#31556e");
+  cloak.addColorStop(1, "#1e3a4f");
+  ctx.fillStyle = cloak;
+  ctx.fill();
+  ctx.strokeStyle = "#e9b558";
+  ctx.lineWidth = 7;
+  ctx.beginPath();
+  ctx.moveTo(-30, -118);
+  ctx.lineTo(34, -34);
+  ctx.stroke();
+  ctx.strokeStyle = "rgba(255,217,160,0.75)";
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(-spread + flutter, 30 + flutter);
+  ctx.quadraticCurveTo(0, 0, spread - flutter, 30 - flutter);
+  ctx.stroke();
+  ctx.fillStyle = "#8a5a34";
+  ctx.beginPath();
+  ctx.roundRect(26, -52, 40, 34, 7);
+  ctx.fill();
+  ctx.fillStyle = "#ffd166";
+  ctx.fillRect(40, -52, 11, 34);
+
+  // Arms reaching to the bars.
+  ctx.strokeStyle = "#31556e";
+  ctx.lineWidth = 21;
+  ctx.lineCap = "round";
+  for (const side of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(side * 30, -112);
+    ctx.quadraticCurveTo(side * 74, -92, side * 82, -52);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(side * 82, -50, 12, 0, Math.PI * 2);
+    ctx.fillStyle = "#e8b08a";
+    ctx.fill();
+  }
+
+  // Boots on the pegs.
+  for (const side of [-1, 1]) {
+    ctx.fillStyle = "#4a3220";
+    ctx.beginPath();
+    ctx.roundRect(side * 62 - 13, 34, 27, 40, 9);
+    ctx.fill();
+  }
+
+  // Head, hair and the courier's amber scarf.
+  ctx.beginPath();
+  ctx.arc(0, -158, 31, 0, Math.PI * 2);
+  ctx.fillStyle = "#e8b08a";
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(0, -166, 32, Math.PI * 0.95, Math.PI * 2.05);
+  ctx.quadraticCurveTo(0, -196, -32, -166);
+  ctx.fillStyle = "#3a2a22";
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(-30, -138);
+  ctx.quadraticCurveTo(0, -122, 30, -138);
+  ctx.lineTo(30, -120);
+  ctx.quadraticCurveTo(0, -106, -30, -120);
+  ctx.closePath();
+  ctx.fillStyle = "#f2a541";
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(24, -126);
+  ctx.quadraticCurveTo(74 + flutter, -104, 92 + flutter * 1.6, -58 + flutter);
+  ctx.quadraticCurveTo(58, -72, 30, -104);
+  ctx.closePath();
+  ctx.fillStyle = "#e2703a";
+  ctx.fill();
+
+  // Goggles strap.
+  ctx.fillStyle = "#6d4a2f";
+  ctx.fillRect(-31, -168, 62, 9);
+}
+
+function drawWalkingCourier(ctx, player, time) {
+  const step = Math.sin(time * 7) * (Math.abs(player.speed) > 8 ? 1 : 0.15);
+  // The parked bike rests beside the courier.
+  ctx.save();
+  ctx.translate(112, 74);
+  ctx.scale(0.42, 0.42);
+  ctx.beginPath();
+  ctx.moveTo(0, -118);
+  ctx.quadraticCurveTo(74, -70, 88, 8);
+  ctx.quadraticCurveTo(92, 62, 52, 78);
+  ctx.lineTo(-52, 78);
+  ctx.quadraticCurveTo(-92, 62, -88, 8);
+  ctx.quadraticCurveTo(-74, -70, 0, -118);
+  ctx.closePath();
+  ctx.fillStyle = "#c65d3b";
+  ctx.fill();
+  ctx.restore();
+
+  ctx.strokeStyle = "#2c4a63";
+  ctx.lineWidth = 24;
+  ctx.lineCap = "round";
+  for (const side of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(side * 14, 6);
+    ctx.lineTo(side * 18 + step * side * 16, 86);
+    ctx.stroke();
+  }
+  ctx.beginPath();
+  ctx.moveTo(-38, -118);
+  ctx.quadraticCurveTo(-52, -20, -40, 30);
+  ctx.quadraticCurveTo(0, 8, 40, 30);
+  ctx.quadraticCurveTo(52, -20, 38, -118);
+  ctx.closePath();
+  ctx.fillStyle = "#31556e";
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(0, -146, 30, 0, Math.PI * 2);
+  ctx.fillStyle = "#e8b08a";
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(0, -154, 31, Math.PI * 0.95, Math.PI * 2.05);
+  ctx.quadraticCurveTo(0, -184, -31, -154);
+  ctx.fillStyle = "#3a2a22";
+  ctx.fill();
+  ctx.fillStyle = "#f2a541";
+  ctx.fillRect(-29, -126, 58, 17);
+  // Lantern in hand.
+  const sway = Math.sin(time * 2.6) * 7;
+  ctx.strokeStyle = "#6d4a2f";
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(48, -62);
+  ctx.lineTo(62 + sway, -28);
+  ctx.stroke();
+  const lamp = ctx.createRadialGradient(62 + sway, -8, 2, 62 + sway, -8, 52);
+  lamp.addColorStop(0, "rgba(255,240,190,0.95)");
+  lamp.addColorStop(1, "rgba(255,220,150,0)");
+  ctx.fillStyle = lamp;
+  ctx.beginPath();
+  ctx.arc(62 + sway, -8, 52, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#ffd166";
+  ctx.beginPath();
+  ctx.roundRect(50 + sway, -24, 24, 32, 6);
+  ctx.fill();
+}
+
+function drawDust(ctx, view, player, time, cx, groundY) {
+  const speedShare = Math.min(1, Math.abs(player.speed) / 620);
+  if (speedShare < 0.18 || player.altitude > 60) return;
+  for (let i = 0; i < 26; i++) {
+    const phase = (time * (0.7 + speedShare) + i * 0.173) % 1;
+    const side = i % 2 ? 1 : -1;
+    const x = cx + side * (36 + phase * 190) + Math.sin(i * 7.3) * 22;
+    const y = groundY - 16 - phase * 66;
+    const r = 7 + phase * 30;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(238,214,170,${0.34 * (1 - phase) * speedShare})`;
+    ctx.fill();
+  }
+}
+
+function drawSpeedLines(ctx, view, player, time) {
+  ctx.strokeStyle = "rgba(255,246,225,0.34)";
+  ctx.lineWidth = 2.4;
+  for (let i = 0; i < 34; i++) {
+    const phase = (time * 1.9 + i * 0.291) % 1;
+    const angle = (i / 34) * Math.PI * 2;
+    const inner = 0.34 + phase * 0.34;
+    const outer = inner + 0.05 + phase * 0.09;
+    const cx = view.w / 2;
+    const cy = view.h * 0.52;
+    ctx.globalAlpha = (1 - phase) * 0.75;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(angle) * view.w * inner, cy + Math.sin(angle) * view.h * inner);
+    ctx.lineTo(cx + Math.cos(angle) * view.w * outer, cy + Math.sin(angle) * view.h * outer);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+}

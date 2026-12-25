@@ -1,4 +1,4 @@
-// Lantern Vale hand-in (Node 22, standard library only).
+// Skyring Courier hand-in (Node 22, standard library only).
 // Copies game/ and screenshots/ into /output and writes dossier.json.
 import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';

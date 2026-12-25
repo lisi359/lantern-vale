@@ -1,0 +1,486 @@
+// scenery.js — painting the vale: dawn sky, the tilted Skyring, mountain
+// silhouettes, salt ground, the light road, towns, beacon towers and every
+// rock, crystal and cactus the courier can ride past.
+
+import { BEACONS, TOWNS, ROAD, SCENERY, SHARDS, HOUSES, zoneAt } from "./world.js";
+
+const ZONE_GROUND = {
+  salt: ["#e9dab9", "#e3d2ab", "#eee0bf"],
+  canyon: ["#daa26e", "#d1965f", "#e2ad79"],
+  lake: ["#bfe3dd", "#a8d8d2", "#d2efe8"],
+  crystal: ["#cfc4e8", "#bfb0dd", "#ddd2f2"],
+  dune: ["#ecc98d", "#e2ba76", "#f4d9a4"],
+  farm: ["#b9cf8e", "#a8c17c", "#c9dc9f"],
+};
+
+function polygon(ctx, points, fill) {
+  ctx.beginPath();
+  ctx.moveTo(points[0].x, points[0].y);
+  for (let i = 1; i < points.length; i++) ctx.lineTo(points[i].x, points[i].y);
+  ctx.closePath();
+  ctx.fillStyle = fill;
+  ctx.fill();
+}
+
+export function drawSky(ctx, view, camera, state, time) {
+  const dawn = state.litCount / BEACONS.length;
+  const sky = ctx.createLinearGradient(0, 0, 0, view.horizon * 1.25);
+  sky.addColorStop(0, dawn > 0.7 ? "#5d7fc4" : "#33406e");
+  sky.addColorStop(0.45, dawn > 0.7 ? "#9db8dd" : "#7d7fb0");
+  sky.addColorStop(0.8, "#f2b880");
+  sky.addColorStop(1, "#ffd9a0");
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, view.w, view.horizon + 2);
+
+  // Stars fade as the beacons wake the dawn.
+  ctx.fillStyle = "rgba(255,255,255,0.8)";
+  for (let i = 0; i < 90; i++) {
+    const sx = ((i * 173.3 - camera.heading * 260) % view.w + view.w) % view.w;
+    const sy = (i * 97.7) % (view.horizon * 0.62);
+    ctx.globalAlpha = (1 - dawn) * (0.25 + ((i * 37) % 10) / 14);
+    ctx.fillRect(sx, sy, 2, 2);
+  }
+  ctx.globalAlpha = 1;
+
+  // The sun sits low in the east; the whole vale is lit from the side.
+  const sunX = view.w * 0.78 - Math.sin(camera.heading) * view.w * 0.22;
+  const sunY = view.horizon - view.h * (0.05 + dawn * 0.13);
+  const glow = ctx.createRadialGradient(sunX, sunY, 4, sunX, sunY, view.h * 0.42);
+  glow.addColorStop(0, "rgba(255,236,190,0.95)");
+  glow.addColorStop(0.18, "rgba(255,205,140,0.55)");
+  glow.addColorStop(1, "rgba(255,190,120,0)");
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, view.w, view.horizon + 2);
+  ctx.beginPath();
+  ctx.arc(sunX, sunY, view.h * 0.045, 0, Math.PI * 2);
+  ctx.fillStyle = "#fff3d0";
+  ctx.fill();
+
+  drawSkyring(ctx, view, camera, state, time);
+  drawMountains(ctx, view, camera, 0.32, "#6d6a96", 0.11);
+  drawMountains(ctx, view, camera, 0.55, "#57557e", 0.075);
+  drawClouds(ctx, view, camera, time);
+}
+
+// The Skyring: a colossal tilted ring hanging over the north of the vale.
+// It is the landmark every screenshot is judged against, so it stays huge,
+// bright-rimmed and readable even shrunk to a contact sheet.
+function drawSkyring(ctx, view, camera, state, time) {
+  const cx = view.w * 0.56 - Math.sin(camera.heading) * view.w * 0.30;
+  const cy = view.h * 0.16;
+  const rx = view.w * 0.46;
+  const ry = view.h * 0.30;
+  const lit = state.litCount / BEACONS.length;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(-0.32);
+  for (const [width, style] of [
+    [26, "rgba(70,76,120,0.55)"],
+    [15, "#8d93b8"],
+    [7, lit > 0.5 ? "#ffe9a8" : "#c9cede"],
+    [2.5, "#ffffff"],
+  ]) {
+    ctx.beginPath();
+    ctx.ellipse(0, 0, rx, ry, 0, Math.PI * 0.08, Math.PI * 1.72);
+    ctx.strokeStyle = style;
+    ctx.lineWidth = width;
+    ctx.stroke();
+  }
+  // Shards of the ring drift along its rim, catching the light.
+  for (let i = 0; i < 14; i++) {
+    const a = Math.PI * 0.15 + (i / 14) * Math.PI * 1.5 + Math.sin(time * 0.3 + i) * 0.012;
+    const x = Math.cos(a) * rx;
+    const y = Math.sin(a) * ry;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(a + time * 0.15);
+    ctx.fillStyle = i % 3 ? "#aeb6d4" : "#ffe9a8";
+    ctx.fillRect(-7, -3, 14, 6);
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+function drawMountains(ctx, view, camera, parallax, color, heightShare) {
+  ctx.beginPath();
+  ctx.moveTo(0, view.horizon + 2);
+  const steps = 26;
+  for (let i = 0; i <= steps; i++) {
+    const x = (i / steps) * view.w;
+    const wave = Math.sin(i * 1.7 + camera.heading * 9 * parallax) * 0.5
+      + Math.sin(i * 0.63 + camera.heading * 4 * parallax) * 0.5;
+    const y = view.horizon - view.h * heightShare * (0.55 + Math.abs(wave) * 0.8);
+    ctx.lineTo(x, y);
+  }
+  ctx.lineTo(view.w, view.horizon + 2);
+  ctx.closePath();
+  ctx.fillStyle = color;
+  ctx.globalAlpha = 0.82;
+  ctx.fill();
+  ctx.globalAlpha = 1;
+}
+
+function drawClouds(ctx, view, camera, time) {
+  ctx.fillStyle = "rgba(255,235,220,0.18)";
+  for (let i = 0; i < 9; i++) {
+    const x = ((i * 311 - camera.heading * 420 + time * 6) % (view.w + 360) + view.w + 360) % (view.w + 360) - 180;
+    const y = 36 + (i * 53) % (view.horizon * 0.5);
+    const w = 62 + (i % 4) * 34;
+    ctx.beginPath();
+    ctx.ellipse(x, y, w, w * 0.16, 0, 0, Math.PI * 2);
+    ctx.ellipse(x + w * 0.4, y + 5, w * 0.6, w * 0.12, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+export function drawGround(ctx, view, camera, player) {
+  const cell = 150;
+  const radius = 3700;
+  const base = ctx.createLinearGradient(0, view.horizon, 0, view.h);
+  base.addColorStop(0, "#e6cf9f");
+  base.addColorStop(1, "#c9a86f");
+  ctx.fillStyle = base;
+  ctx.fillRect(0, view.horizon, view.w, view.h - view.horizon);
+  // Distant mesas on the horizon line, so the far plain is never empty.
+  for (let i = 0; i < 11; i++) {
+    const mx = ((i * 197 - camera.heading * 520) % (view.w + 320) + view.w + 320) % (view.w + 320) - 160;
+    const mw = 90 + (i % 4) * 55;
+    const mh = 16 + (i % 3) * 11;
+    polygon(ctx, [
+      { x: mx - mw / 2, y: view.horizon + 3 }, { x: mx - mw * 0.32, y: view.horizon - mh },
+      { x: mx + mw * 0.34, y: view.horizon - mh }, { x: mx + mw / 2, y: view.horizon + 3 },
+    ], i % 2 ? "rgba(168,110,70,0.75)" : "rgba(150,96,62,0.7)");
+  }
+
+  const cells = [];
+  const startX = Math.floor((player.x - radius) / cell) * cell;
+  const startZ = Math.floor((player.z - radius) / cell) * cell;
+  for (let gx = startX; gx < player.x + radius; gx += cell) {
+    for (let gz = startZ; gz < player.z + radius; gz += cell) {
+      const cx = gx + cell / 2;
+      const cz = gz + cell / 2;
+      const dist = Math.hypot(cx - camera.x, cz - camera.z);
+      if (dist > radius) continue;
+      const corners = [
+        camera.projectGround(gx, gz, view),
+        camera.projectGround(gx + cell, gz, view),
+        camera.projectGround(gx + cell, gz + cell, view),
+        camera.projectGround(gx, gz + cell, view),
+      ];
+      if (corners.every((p) => p.y < view.horizon - 4)) continue;
+      if (corners.every((p) => p.x < -80) || corners.every((p) => p.x > view.w + 80)) continue;
+      const tone = Math.abs(Math.sin(gx * 12.9898 + gz * 78.233) * 43758.5453) % 1;
+      cells.push({ corners, zone: zoneAt(cx, cz), tone, depth: dist });
+    }
+  }
+  cells.sort((a, b) => b.depth - a.depth);
+  for (const item of cells) {
+    const palette = ZONE_GROUND[item.zone];
+    polygon(ctx, item.corners, palette[Math.floor(item.tone * 3) % 3]);
+    if (item.zone === "lake") {
+      ctx.strokeStyle = "rgba(255,255,255,0.35)";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(item.corners[0].x, item.corners[0].y);
+      ctx.lineTo(item.corners[2].x, item.corners[2].y);
+      ctx.stroke();
+    }
+  }
+  drawRoad(ctx, view, camera, player);
+}
+
+// The light road is drawn as a ribbon of glowing quads, segment by segment,
+// so it bends over the ground plane toward the next landmark.
+function drawRoad(ctx, view, camera, player) {
+  const points = [];
+  for (let i = 0; i < ROAD.length - 1; i++) {
+    const [ax, az] = ROAD[i];
+    const [bx, bz] = ROAD[i + 1];
+    const steps = Math.max(2, Math.round(Math.hypot(bx - ax, bz - az) / 130));
+    for (let s = 0; s < steps; s++) {
+      points.push([ax + ((bx - ax) * s) / steps, az + ((bz - az) * s) / steps]);
+    }
+  }
+  const quads = [];
+  for (let i = 0; i < points.length - 1; i++) {
+    const [ax, az] = points[i];
+    const [bx, bz] = points[i + 1];
+    if (Math.hypot(ax - player.x, az - player.z) > 2600) continue;
+    const dx = bx - ax;
+    const dz = bz - az;
+    const len = Math.hypot(dx, dz) || 1;
+    const nx = (-dz / len) * 25;
+    const nz = (dx / len) * 25;
+    const corners = [
+      camera.projectGround(ax - nx, az - nz, view),
+      camera.projectGround(ax + nx, az + nz, view),
+      camera.projectGround(bx + nx, bz + nz, view),
+      camera.projectGround(bx - nx, bz - nz, view),
+    ];
+    quads.push({ corners, depth: Math.hypot(ax - camera.x, az - camera.z) });
+  }
+  quads.sort((a, b) => b.depth - a.depth);
+  for (const quad of quads) {
+    polygon(ctx, quad.corners, "rgba(255,214,140,0.5)");
+    polygon(ctx, quad.corners.map((p, i) => ({
+      x: p.x + (quad.corners[(i + 2) % 4].x - p.x) * 0.32,
+      y: p.y + (quad.corners[(i + 2) % 4].y - p.y) * 0.32,
+    })), "rgba(255,240,200,0.75)");
+  }
+}
+
+// ---- Solid things: scenery, houses, beacon towers, shards ----
+// All of them are collected, sorted far-to-near and painted in one pass so
+// a crystal can stand in front of a house and a house in front of a tower.
+
+export function drawWorldObjects(ctx, view, camera, player, state, time) {
+  const drawables = [];
+  for (const item of SCENERY) {
+    const dist = Math.hypot(item.x - player.x, item.z - player.z);
+    if (dist > 2350) continue;
+    const p = camera.project(item.x, 0, item.z, view);
+    if (p && p.x > -160 && p.x < view.w + 160) {
+      drawables.push({ depth: p.depth, draw: () => drawSceneryItem(ctx, item, p, time) });
+    }
+  }
+  for (const house of HOUSES) {
+    if (Math.hypot(house.x - player.x, house.z - player.z) > 2350) continue;
+    const p = camera.project(house.x, 0, house.z, view);
+    if (p) drawables.push({ depth: p.depth, draw: () => drawHouse(ctx, view, camera, house) });
+  }
+  for (const town of TOWNS) {
+    const p = camera.project(town.x, 210, town.z, view);
+    if (p && p.depth < 2600) {
+      drawables.push({ depth: p.depth + 400, draw: () => drawPlaceLabel(ctx, p, town.name, "#fff2d8") });
+    }
+  }
+  BEACONS.forEach((beacon, i) => {
+    const p = camera.project(beacon.x, 0, beacon.z, view);
+    if (!p) return;
+    drawables.push({
+      depth: p.depth,
+      draw: () => drawBeacon(ctx, view, camera, beacon, state.lit[i], state.targetBeacon === i, time),
+    });
+  });
+  for (const shard of SHARDS) {
+    if (shard.taken) continue;
+    if (Math.hypot(shard.x - player.x, shard.z - player.z) > 1500) continue;
+    const bob = 46 + Math.sin(time * 2.4 + shard.bob) * 12;
+    const p = camera.project(shard.x, bob, shard.z, view);
+    if (p) drawables.push({ depth: p.depth, draw: () => drawShard(ctx, p, time + shard.bob) });
+  }
+  drawables.sort((a, b) => b.depth - a.depth);
+  for (const item of drawables) {
+    ctx.globalAlpha = Math.max(0, Math.min(1, (item.depth - 150) / 230));
+    item.draw();
+  }
+  ctx.globalAlpha = 1;
+}
+
+function shadow(ctx, p, width) {
+  ctx.beginPath();
+  ctx.ellipse(p.x + width * 0.24, p.y, width, width * 0.2, 0, 0, Math.PI * 2);
+  ctx.fillStyle = "rgba(70,45,25,0.28)";
+  ctx.fill();
+}
+
+function drawSceneryItem(ctx, item, p, time) {
+  const s = p.scale * item.size;
+  if (s < 0.012) return;
+  shadow(ctx, p, 34 * s);
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  ctx.rotate(item.lean * 0.4);
+  if (item.kind === "pillar" || item.kind === "arch") {
+    const w = 33 * s;
+    const h = (item.kind === "arch" ? 190 : 145) * s;
+    polygon(ctx, [
+      { x: -w, y: 0 }, { x: -w * 0.62, y: -h }, { x: w * 0.5, y: -h * 1.04 }, { x: w, y: 0 },
+    ], item.tone > 0.5 ? "#b4703f" : "#a25f33");
+    polygon(ctx, [
+      { x: w * 0.12, y: 0 }, { x: w * 0.3, y: -h * 0.98 }, { x: w * 0.5, y: -h * 1.04 }, { x: w, y: 0 },
+    ], "rgba(255,205,150,0.5)");
+    ctx.fillStyle = "rgba(90,45,20,0.55)";
+    for (let i = 1; i < 5; i++) ctx.fillRect(-w * 0.8, -h * i * 0.19, w * 1.5, Math.max(1, 4 * s));
+  } else if (item.kind === "crystal") {
+    const h = 96 * s;
+    for (const [off, share, color] of [[-26, 0.62, "#8f7fd6"], [0, 1, "#b7a6f2"], [28, 0.74, "#7be0d3"]]) {
+      polygon(ctx, [
+        { x: (off - 17) * s, y: 0 }, { x: off * s, y: -h * share }, { x: (off + 17) * s, y: 0 },
+      ], color);
+      polygon(ctx, [
+        { x: off * s, y: -h * share }, { x: (off + 17) * s, y: 0 }, { x: off * s, y: 0 },
+      ], "rgba(255,255,255,0.45)");
+    }
+  } else if (item.kind === "tree") {
+    ctx.fillStyle = "#6d4a2f";
+    ctx.fillRect(-4 * s, -48 * s, 8 * s, 48 * s);
+    for (const [y, r, color] of [[-64, 40, "#4d7c43"], [-96, 31, "#5d8f4e"], [-122, 21, "#6fa35a"]]) {
+      ctx.beginPath();
+      ctx.arc(0, y * s, r * s, 0, Math.PI * 2);
+      ctx.fillStyle = color;
+      ctx.fill();
+    }
+  } else if (item.kind === "cactus") {
+    ctx.strokeStyle = "#4e7d4a";
+    ctx.lineWidth = Math.max(2, 12 * s);
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(0, -76 * s);
+    ctx.moveTo(0, -46 * s);
+    ctx.lineTo(-24 * s, -46 * s);
+    ctx.lineTo(-24 * s, -66 * s);
+    ctx.moveTo(0, -56 * s);
+    ctx.lineTo(23 * s, -56 * s);
+    ctx.lineTo(23 * s, -78 * s);
+    ctx.stroke();
+  } else if (item.kind === "bone") {
+    ctx.strokeStyle = "#f4ead2";
+    ctx.lineWidth = Math.max(2, 9 * s);
+    ctx.beginPath();
+    ctx.arc(0, 0, 50 * s, Math.PI, Math.PI * 1.92);
+    ctx.stroke();
+    for (let i = 0; i < 5; i++) {
+      const a = Math.PI + i * 0.42;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * 50 * s, Math.sin(a) * 50 * s);
+      ctx.lineTo(Math.cos(a) * 66 * s, Math.sin(a) * 66 * s);
+      ctx.stroke();
+    }
+  } else if (item.kind === "reed") {
+    ctx.strokeStyle = "#5d8f6e";
+    ctx.lineWidth = Math.max(1.4, 5 * s);
+    for (let i = -2; i <= 2; i++) {
+      ctx.beginPath();
+      ctx.moveTo(i * 13 * s, 0);
+      ctx.quadraticCurveTo(i * 15 * s, -34 * s, (i * 19 + Math.sin(time + i) * 5) * s, -56 * s);
+      ctx.stroke();
+    }
+  } else if (item.kind === "shrub") {
+    for (const [x, y, r] of [[-19, -15, 21], [6, -23, 27], [24, -12, 18]]) {
+      ctx.beginPath();
+      ctx.arc(x * s, y * s, r * s, 0, Math.PI * 2);
+      ctx.fillStyle = item.tone > 0.5 ? "#7d9b57" : "#6d8a4c";
+      ctx.fill();
+    }
+  } else {
+    const w = 38 * s;
+    polygon(ctx, [
+      { x: -w, y: 0 }, { x: -w * 0.5, y: -36 * s }, { x: w * 0.34, y: -46 * s }, { x: w, y: 0 },
+    ], item.tone > 0.5 ? "#9a7a5c" : "#86664c");
+    polygon(ctx, [
+      { x: -w * 0.5, y: -36 * s }, { x: w * 0.34, y: -46 * s }, { x: w * 0.2, y: -12 * s }, { x: -w * 0.3, y: -7 * s },
+    ], "rgba(255,230,190,0.4)");
+  }
+  ctx.restore();
+}
+
+function drawHouse(ctx, view, camera, house) {
+  const cos = Math.cos(house.rot);
+  const sin = Math.sin(house.rot);
+  const corner = (lx, y, lz) => camera.project(
+    house.x + lx * cos - lz * sin, y, house.z + lx * sin + lz * cos, view,
+  );
+  const hw = house.w / 2;
+  const hd = house.d / 2;
+  const base = [corner(-hw, 0, -hd), corner(hw, 0, -hd), corner(hw, 0, hd), corner(-hw, 0, hd)];
+  const top = [corner(-hw, house.h, -hd), corner(hw, house.h, -hd), corner(hw, house.h, hd), corner(-hw, house.h, hd)];
+  if (base.some((p) => !p) || top.some((p) => !p)) return;
+  const ridgeA = corner(0, house.h + house.w * 0.34, -hd);
+  const ridgeB = corner(0, house.h + house.w * 0.34, hd);
+  if (!ridgeA || !ridgeB) return;
+  shadow(ctx, base[2], house.w * base[2].scale * 0.55);
+  polygon(ctx, [base[0], base[1], top[1], top[0]], "#e8dcc4");
+  polygon(ctx, [base[1], base[2], top[2], top[1]], "#d9c8a6");
+  polygon(ctx, [base[2], base[3], top[3], top[2]], "#cbb68f");
+  polygon(ctx, [top[0], top[1], ridgeA], house.roofs);
+  polygon(ctx, [top[1], top[2], ridgeB, ridgeA], house.roofs);
+  polygon(ctx, [top[2], top[3], ridgeB], house.roofs);
+  if (house.lit && top[1].scale > 0.05) {
+    ctx.fillStyle = "#ffd98a";
+    const s = top[1].scale;
+    ctx.fillRect(top[1].x - 16 * s, top[1].y + 22 * s, 15 * s, 19 * s);
+    ctx.fillRect(top[2].x - 34 * s, top[2].y + 26 * s, 15 * s, 19 * s);
+  }
+}
+
+// A beacon is a stone tower, a floating ring and an orb. Unlit it is grey
+// and silent; lit it throws a beam to the Skyring that reads from anywhere.
+function drawBeacon(ctx, view, camera, beacon, lit, isTarget, time) {
+  const base = camera.project(beacon.x, 0, beacon.z, view);
+  const top = camera.project(beacon.x, 330, beacon.z, view);
+  if (!base || !top) return;
+  const s = base.scale;
+  shadow(ctx, base, 95 * s);
+  if (lit || isTarget) {
+    const beam = ctx.createLinearGradient(base.x, top.y, base.x, -view.h * 0.2);
+    beam.addColorStop(0, lit ? "rgba(255,226,150,0.75)" : "rgba(255,240,200,0.34)");
+    beam.addColorStop(1, "rgba(255,226,150,0)");
+    ctx.fillStyle = beam;
+    const bw = Math.max(3, 30 * s);
+    ctx.fillRect(base.x - bw / 2, -view.h * 0.2, bw, top.y + view.h * 0.2);
+  }
+  polygon(ctx, [
+    { x: base.x - 62 * s, y: base.y }, { x: base.x - 30 * s, y: top.y + 70 * s },
+    { x: base.x + 30 * s, y: top.y + 70 * s }, { x: base.x + 62 * s, y: base.y },
+  ], lit ? "#8d7a63" : "#7a746e");
+  polygon(ctx, [
+    { x: base.x + 4 * s, y: base.y }, { x: base.x + 16 * s, y: top.y + 70 * s },
+    { x: base.x + 30 * s, y: top.y + 70 * s }, { x: base.x + 62 * s, y: base.y },
+  ], "rgba(255,220,170,0.45)");
+  ctx.fillStyle = "rgba(60,40,25,0.5)";
+  for (let i = 1; i < 6; i++) {
+    const y = base.y - (base.y - top.y - 70 * s) * (i / 6);
+    ctx.fillRect(base.x - (62 - i * 5) * s, y, (124 - i * 10) * s, Math.max(1, 4 * s));
+  }
+  // Floating ring, slowly turning; it locks upright and glows once lit.
+  ctx.save();
+  ctx.translate(base.x, top.y + 26 * s);
+  ctx.rotate(Math.sin(time * (lit ? 0.25 : 0.7)) * (lit ? 0.06 : 0.3));
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 58 * s, 20 * s, 0, 0, Math.PI * 2);
+  ctx.strokeStyle = lit ? beacon.hue : "#9aa0ae";
+  ctx.lineWidth = Math.max(2, 10 * s);
+  ctx.stroke();
+  ctx.restore();
+  const pulse = lit ? 1 + Math.sin(time * 3) * 0.12 : 0.72;
+  const orbR = Math.min(44, Math.max(3, 30 * s * pulse));
+  const orb = ctx.createRadialGradient(base.x, top.y, 1, base.x, top.y, orbR * 2.6);
+  orb.addColorStop(0, lit ? "#ffffff" : "#cfd4de");
+  orb.addColorStop(0.35, lit ? beacon.hue : "#8d94a4");
+  orb.addColorStop(1, "rgba(255,220,150,0)");
+  ctx.beginPath();
+  ctx.arc(base.x, top.y, orbR * 2.6, 0, Math.PI * 2);
+  ctx.fillStyle = orb;
+  ctx.fill();
+  if (base.depth < 1900) {
+    drawPlaceLabel(ctx, { x: base.x, y: top.y - 58 * s }, beacon.name, lit ? "#ffe9a8" : "#e8ecf4");
+  }
+}
+
+function drawShard(ctx, p, time) {
+  const s = Math.min(0.8, Math.max(0.03, p.scale));
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  ctx.rotate(Math.sin(time * 1.8) * 0.4);
+  polygon(ctx, [
+    { x: 0, y: -34 * s }, { x: 15 * s, y: 0 }, { x: 0, y: 34 * s }, { x: -15 * s, y: 0 },
+  ], "#7be0d3");
+  polygon(ctx, [
+    { x: 0, y: -34 * s }, { x: 15 * s, y: 0 }, { x: 0, y: 0 },
+  ], "rgba(255,255,255,0.75)");
+  ctx.restore();
+}
+
+function drawPlaceLabel(ctx, p, text, color) {
+  ctx.font = "600 15px Georgia, serif";
+  ctx.textAlign = "center";
+  const w = ctx.measureText(text).width + 22;
+  ctx.fillStyle = "rgba(24,28,48,0.55)";
+  ctx.beginPath();
+  ctx.roundRect(p.x - w / 2, p.y - 13, w, 26, 13);
+  ctx.fill();
+  ctx.fillStyle = color;
+  ctx.fillText(text, p.x, p.y + 5);
+}

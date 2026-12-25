@@ -1,16 +1,129 @@
-// Lantern Vale world data: one vale, seven beacons, three routes.
-const WORLD={w:2600,h:1700};
-const BEACONS=[
- {x:260,y:1320,name:'Ember Village',kind:'village'},
- {x:620,y:980,name:'Pinewatch',kind:'forest'},
- {x:1050,y:1250,name:'Ferry Landing',kind:'ferry'},
- {x:1300,y:700,name:'Old Mill',kind:'mill'},
- {x:1750,y:1050,name:'Glass Lake',kind:'lake'},
- {x:2050,y:520,name:'Windmill Hill',kind:'windmill'},
- {x:2350,y:220,name:'Dawn Summit',kind:'summit'}];
-const TREES=[];let seed=7;const rnd=()=>{seed=(seed*16807)%2147483647;return seed/2147483647};
-for(let i=0;i<340;i++){const x=rnd()*WORLD.w,y=rnd()*WORLD.h;
- if(x>1180&&x<1420)continue; // river
- if(BEACONS.some(b=>Math.hypot(b.x-x,b.y-y)<130))continue;
- TREES.push({x,y,s:.7+rnd()*.9,hue:rnd()});}
-const HOUSES=[[-70,40],[60,55],[-30,-75],[85,-35],[-95,-20]].map(([dx,dy])=>({x:260+dx,y:1320+dy}));
+// world.js — the vale itself: places, beacons, roads and scattered scenery.
+// Everything here is data. Rendering lives in scenery.js, rules in main.js.
+
+export const WORLD = { minX: -3200, maxX: 3200, minZ: -3200, maxZ: 3200 };
+
+// Seven sky-beacons ring the vale. The courier repairs them one parcel at a
+// time; each lit beacon throws a beam that is visible across the whole map,
+// so the next goal is always pulling at the horizon.
+export const BEACONS = [
+  { id: 0, name: "Saltport Beacon", x: 420, z: 760, hue: "#ffd166" },
+  { id: 1, name: "Canyon Gate Beacon", x: 1750, z: 1500, hue: "#ff9e6d" },
+  { id: 2, name: "Glass Lake Beacon", x: -1500, z: 1350, hue: "#7be0d3" },
+  { id: 3, name: "Crystal Field Beacon", x: -1900, z: -900, hue: "#c39bff" },
+  { id: 4, name: "Dune Sea Beacon", x: 150, z: -2050, hue: "#ffb3c7" },
+  { id: 5, name: "Windmill Beacon", x: 2050, z: -1150, hue: "#a7e08b" },
+  { id: 6, name: "Skyring Beacon", x: 250, z: 2650, hue: "#ffe9a8" },
+];
+
+// Settlements where parcels wait. Riding in close shows a hint from a local.
+export const TOWNS = [
+  { name: "Saltport", x: -260, z: 120, roofs: "#c65d3b", hint: "Mira: The first parcel goes north-east, courier. Follow the light road." },
+  { name: "Canyon Camp", x: 1380, z: 980, roofs: "#a8502f", hint: "Tobin: Boost through the narrows, but mind the pillars." },
+  { name: "Lakeside Huts", x: -1180, z: 1050, roofs: "#3f7d8c", hint: "Sella: Glide over the glass lake — the salt slows wheels." },
+  { name: "Crystal Dig", x: -1560, z: -620, roofs: "#6d5aa8", hint: "Old Fen: Shards hum near the beacon. Collect a few on your way." },
+  { name: "Dune Post", x: -180, z: -1720, roofs: "#b8863b", hint: "Pax: The dune sea eats speed. Keep the boost for the climb." },
+  { name: "Windmill Farm", x: 1720, z: -820, roofs: "#7d9b4a", hint: "June: When all seven burn, the Skyring answers." },
+];
+
+// The light road: a glowing route the couriers laid between every landmark.
+// It is a suggestion, never a rail — cutting across country is faster if you
+// can hold the line, and slower if the terrain fights you.
+export const ROAD = [
+  [-260, 120], [420, 760], [980, 1080], [1750, 1500], [1150, 2050],
+  [250, 2650], [-700, 2150], [-1500, 1350], [-1750, 250], [-1900, -900],
+  [-1100, -1550], [150, -2050], [1150, -1650], [2050, -1150],
+  [1980, -100], [1500, 620], [420, 760],
+];
+
+// Deterministic scatter so every ride crosses the same vale.
+function seededRandom(seed) {
+  let state = seed >>> 0;
+  return () => {
+    state = (state * 1664525 + 1013904223) >>> 0;
+    return state / 4294967296;
+  };
+}
+
+export function zoneAt(x, z) {
+  const lake = Math.hypot(x + 1450, z - 1250);
+  if (lake < 780) return "lake";
+  if (x > 1250 && z > 350 && z < 2300) return "canyon";
+  if (x < -1150 && z < -250) return "crystal";
+  if (z < -1350) return "dune";
+  if (x > 1200 && z < 350) return "farm";
+  return "salt";
+}
+
+function buildScenery() {
+  const rand = seededRandom(20261225);
+  const items = [];
+  const kindsByZone = {
+    salt: ["rock", "cactus", "shrub", "tree", "rock"],
+    canyon: ["pillar", "rock", "cactus", "shrub", "rock"],
+    lake: ["reed", "rock", "shrub"],
+    crystal: ["crystal", "crystal", "rock", "shrub"],
+    dune: ["cactus", "rock", "shrub", "bone"],
+    farm: ["tree", "tree", "shrub", "rock"],
+  };
+  for (let i = 0; i < 950; i++) {
+    const x = WORLD.minX + rand() * (WORLD.maxX - WORLD.minX);
+    const z = WORLD.minZ + rand() * (WORLD.maxZ - WORLD.minZ);
+    if (TOWNS.some((t) => Math.hypot(t.x - x, t.z - z) < 330)) continue;
+    if (BEACONS.some((b) => Math.hypot(b.x - x, b.z - z) < 260)) continue;
+    const kinds = kindsByZone[zoneAt(x, z)];
+    items.push({
+      kind: kinds[Math.floor(rand() * kinds.length)],
+      x, z,
+      size: 0.65 + rand() * 1.05,
+      lean: (rand() - 0.5) * 0.35,
+      tone: rand(),
+    });
+  }
+  return items;
+}
+
+export const SCENERY = buildScenery();
+
+// Sky shards: optional pickups that refill boost energy and raise the score.
+// They sit off the road on purpose, rewarding riders who leave the route.
+function buildShards() {
+  const rand = seededRandom(777);
+  const shards = [];
+  for (let i = 0; i < 36; i++) {
+    shards.push({
+      x: -2800 + rand() * 5600,
+      z: -2800 + rand() * 5600,
+      taken: false,
+      bob: rand() * Math.PI * 2,
+    });
+  }
+  return shards;
+}
+
+export const SHARDS = buildShards();
+
+// Houses are generated per town so Saltport reads as a port and the farm as
+// a farm, without hand-placing every wall.
+export function housesFor(town, townIndex) {
+  const rand = seededRandom(4000 + townIndex * 131);
+  const houses = [];
+  const count = townIndex === 0 ? 11 : 7;
+  for (let i = 0; i < count; i++) {
+    const angle = (i / count) * Math.PI * 2 + rand() * 0.5;
+    const radius = 90 + rand() * 210;
+    houses.push({
+      x: town.x + Math.cos(angle) * radius,
+      z: town.z + Math.sin(angle) * radius,
+      w: 70 + rand() * 70,
+      d: 70 + rand() * 60,
+      h: 55 + rand() * 85,
+      rot: rand() * Math.PI,
+      roofs: town.roofs,
+      lit: rand() > 0.35,
+    });
+  }
+  return houses;
+}
+
+export const HOUSES = TOWNS.flatMap((town, i) => housesFor(town, i));

@@ -4,20 +4,27 @@
 [![rank](https://make.fun/badge/best-open-world-game-20261224-0000/lisi359/lantern-vale/rank.svg)](https://make.fun/bounty/best-open-world-game-20261224-0000/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-open-world-game-20261224-0000)
 [![reward](https://make.fun/badge/best-open-world-game-20261224-0000/lisi359/lantern-vale/reward.svg)](https://make.fun/bounty/best-open-world-game-20261224-0000?utm_source=github&utm_medium=readme&utm_campaign=best-open-world-game-20261224-0000)
 
-**Walk the whole vale and light all seven beacons before dawn.**
+**Ride anywhere. Deliver the parcels. Wake the seven sky-beacons.**
 
-**Lantern Vale** — entry for [Make the best open world game on make.fun](https://make.fun/bounty/best-open-world-game-20261224-0000).
+**Skyring Courier** — a complete rebuild for [Make the best open world game on make.fun](https://make.fun/bounty/best-open-world-game-20261224-0000). The old top-down Lantern Vale was thrown away; this is a third-person open-world ride under a colossal tilted ring.
 
-One open valley you can cross any way you like: Ember Village, the pine
-forest of Pinewatch, a river you can raft or bridge at Ferry Landing, the
-Old Mill, Glass Lake, Windmill Hill, and Dawn Summit. A golden trail and a
-live minimap always show where you are and which beacon is next — but the
-route is yours: shortcut through the trees, raft the river, or follow the
-trail. Each beacon you reach flares to life; light all seven and dawn
-breaks over the vale.
+You are the courier of the vale: pick up a parcel in a town, choose your own route across salt flats, canyon narrows, a glass lake, crystal fields, dune sea and farmland, and deliver it to light a sky-beacon. Lit beacons throw beams to the Skyring and pull the dawn closer. The glowing light road is only a suggestion — cutting across country, boosting the narrows or gliding over the lake is faster if you can hold the line.
+
+## The world
+- Seven beacon towers, six towns with locals who hint at the fast line
+- Ride, boost, glide on unfolding wings, or hop off and walk with a lantern
+- Terrain that fights back: lake salt and dunes eat speed, canyons reward nerve
+- Sky shards off the road refill boost energy; compass, minimap and a full route map (M)
+- Synthesized hover hum, wind and beacon chimes — no audio files, no network
 
 ## Controls
-- **WASD / arrow keys** — walk
-- **Click / tap** — walk there
-- Step into the **river** to raft it (faster), or use the **bridge**
-- No installs, no network: open `game/index.html` in desktop Chrome.
+- **W / S** — ride / brake · **A / D** — steer
+- **Shift** — boost · **Space** — glide (at speed)
+- **F** — walk / ride · **E** — pick up / deliver · **M** — map
+- No installs, no network: serve `game/` statically and open it in desktop Chrome.
+
+## Source layout
+`game/src/world.js` places and data · `projection.js` chase camera ·
+`scenery.js` sky, ground, towns and towers · `hero.js` courier and bike ·
+`hud.js` quest, compass and maps · `audio.js` synthesized sound ·
+`main.js` riding, gliding and the parcel quest.
