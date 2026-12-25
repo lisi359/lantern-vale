@@ -203,13 +203,6 @@ function drawSkyring(ctx, view, camera, state, time) {
   const ring = skyringPose(view, camera);
   const step = ring.sweep / BEACONS.length;
   ctx.lineCap = "round";
-  for (const mark of LANDMARKS) {
-    if (!nearSq(mark.x, mark.z, 3200 * 3200)) continue;
-    const p = camera.project(mark.x, 0, mark.z, view);
-    if (p && p.depth > 480) {
-      drawables.push({ depth: p.depth, draw: () => drawLandmark(ctx, view, camera, mark, time) });
-    }
-  }
   BEACONS.forEach((beacon, i) => {
     if (!state.lit[i]) return;
     const age = time - (state.litAt?.[i] ?? -Infinity);
@@ -622,6 +615,13 @@ export function drawWorldObjects(ctx, view, camera, player, state, time) {
     const p = camera.project(town.x, 235, town.z, view);
     if (p && p.depth < 2600) {
       drawables.push({ depth: p.depth + 400, draw: () => drawPlaceLabel(ctx, p, town.name, "#fff2d8") });
+    }
+  }
+  for (const mark of LANDMARKS) {
+    if (!nearSq(mark.x, mark.z, 3200 * 3200)) continue;
+    const p = camera.project(mark.x, 0, mark.z, view);
+    if (p && p.depth > 480) {
+      drawables.push({ depth: p.depth, draw: () => drawLandmark(ctx, view, camera, mark, time) });
     }
   }
   BEACONS.forEach((beacon, i) => {
