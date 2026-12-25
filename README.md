@@ -11,7 +11,7 @@
 You are the courier of the vale: pick up a parcel in a town, choose your own route across salt flats, canyon narrows, a glass lake, crystal fields, dune sea and farmland, and deliver it to light a sky-beacon. Lit beacons throw beams to the Skyring and pull the dawn closer. The glowing light road is only a suggestion — cutting across country, boosting the narrows or gliding over the lake is faster if you can hold the line.
 
 ## The world
-- Seven beacon towers, six towns with locals who hint at the fast line
+- Seven beacon towers with keepers, six lived-in towns: 31 villagers wander their streets with lanterns, talk (E) for the fast line and the vale's story
 - Ride, boost, glide on unfolding wings, or hop off and walk with a lantern
 - Terrain that fights back: lake salt and dunes eat speed, canyons reward nerve
 - Sky shards off the road refill boost energy; compass, minimap and a full route map (M)
@@ -20,7 +20,7 @@ You are the courier of the vale: pick up a parcel in a town, choose your own rou
 ## Controls
 - **W / S** — ride / brake · **A / D** — steer
 - **Shift** — boost · **Space** — glide (at speed)
-- **F** — walk / ride · **E** — pick up / deliver · **M** — map · **P** — pause · **R** — restart
+- **F** — walk / ride · **E** — pick up / deliver / talk / advance dialogue · **M** — map · **P** — pause · **R** — restart
 - **Touch** — on-screen steer / ride / boost / glide / deliver / map buttons on phones and tablets
 - Any dark beacon accepts a parcel: the marker suggests a route, the vale never forces one
 - No installs, no network: serve `game/` statically and open it in any modern browser.
@@ -28,5 +28,5 @@ You are the courier of the vale: pick up a parcel in a town, choose your own rou
 ## Source layout
 `game/src/world.js` places and data · `projection.js` chase camera ·
 `scenery.js` sky, ground, towns and towers · `hero.js` courier and bike ·
-`hud.js` quest, compass and maps · `audio.js` synthesized sound ·
+`hud.js` quest, compass, maps and story dialogue · `audio.js` synthesized sound ·
 `main.js` riding, gliding and the parcel quest.

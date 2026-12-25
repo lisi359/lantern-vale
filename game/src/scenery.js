@@ -2,7 +2,7 @@
 // silhouettes, salt ground, the light road, towns, beacon towers and every
 // rock, crystal and cactus the courier can ride past.
 
-import { BEACONS, TOWNS, ROAD, SCENERY, SHARDS, HOUSES, zoneAt } from "./world.js";
+import { BEACONS, TOWNS, ROAD, SCENERY, SHARDS, HOUSES, VILLAGERS, npcPosition, zoneAt } from "./world.js";
 
 // Neighbouring tones stay close together: wide jumps between cells read
 // as a checkerboard in the foreground instead of sunlit ground.
@@ -368,6 +368,24 @@ export function drawWorldObjects(ctx, view, camera, player, state, time) {
       draw: () => drawBeacon(ctx, view, camera, beacon, state.lit[i], state.targetBeacon === i, time),
     });
   });
+  // Villagers and beacon keepers, depth-sorted with everything else so a
+  // neighbour can stand in front of her own door. Only the nearest one
+  // speaks, so bubbles never stack into clutter.
+  let speaker = null;
+  let speakerDist = 620;
+  for (const npc of VILLAGERS) {
+    const pos = npcPosition(npc, time);
+    const dist = Math.hypot(pos.x - player.x, pos.z - player.z);
+    if (dist > 2350) continue;
+    if (dist < speakerDist) { speaker = npc; speakerDist = dist; }
+    const p = camera.project(pos.x, 0, pos.z, view);
+    if (p && p.x > -120 && p.x < view.w + 120) {
+      drawables.push({
+        depth: p.depth,
+        draw: () => drawVillager(ctx, npc, pos, p, time, npc === speaker, state),
+      });
+    }
+  }
   for (const shard of SHARDS) {
     if (shard.taken) continue;
     if (Math.hypot(shard.x - player.x, shard.z - player.z) > 1500) continue;
@@ -680,4 +698,139 @@ function drawPlaceLabel(ctx, p, text, color) {
   ctx.fill();
   ctx.fillStyle = color;
   ctx.fillText(text, p.x, p.y + 5);
+}
+
+// A villager: robe, hat, scarf and a carried lantern. Sized against the
+// courier (~63 units): adults ~58, children ~42, so doorways and people
+// agree with each other. The nearest neighbour gets a name and, when the
+// courier is close, a speech bubble with their line.
+function drawVillager(ctx, npc, pos, p, time, isSpeaker, state) {
+  const s = p.scale * (npc.child ? 0.72 : 1);
+  if (s < 0.02) return;
+  const bob = Math.abs(Math.sin(time * 3.2 + npc.phase * 3)) * 3.2 * s;
+  shadow(ctx, p, 26 * s);
+  ctx.save();
+  ctx.translate(p.x, p.y - bob);
+  ctx.scale(pos.facing, 1);
+  // Robe: a bell from shoulders to hem, with a shaded fold.
+  polygon(ctx, [
+    { x: -13 * s, y: -40 * s }, { x: 13 * s, y: -40 * s },
+    { x: 19 * s, y: 0 }, { x: -19 * s, y: 0 },
+  ], npc.robe);
+  polygon(ctx, [
+    { x: 3 * s, y: -40 * s }, { x: 13 * s, y: -40 * s },
+    { x: 19 * s, y: 0 }, { x: 6 * s, y: 0 },
+  ], "rgba(30,24,48,0.22)");
+  // Belt and keeper trim.
+  ctx.fillStyle = npc.trim || "#e8c98a";
+  ctx.fillRect(-14.5 * s, -24 * s, 29 * s, 4.5 * s);
+  // Scarf tails fluttering behind.
+  const flutter = Math.sin(time * 5 + npc.phase * 5) * 4 * s;
+  polygon(ctx, [
+    { x: -8 * s, y: -44 * s }, { x: -22 * s, y: -34 * s + flutter },
+    { x: -20 * s, y: -26 * s + flutter }, { x: -7 * s, y: -36 * s },
+  ], npc.trim || "#e8a24a");
+  // Head.
+  ctx.beginPath();
+  ctx.arc(0, -48 * s, 9.5 * s, 0, Math.PI * 2);
+  ctx.fillStyle = "#eec39a";
+  ctx.fill();
+  // Hats: wide brim, hood, or a courier-style cap.
+  if (npc.hat === "brim") {
+    ctx.beginPath();
+    ctx.ellipse(0, -54 * s, 17 * s, 4.6 * s, 0, 0, Math.PI * 2);
+    ctx.fillStyle = "#8a5a34";
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(0, -55 * s, 9 * s, Math.PI, 0);
+    ctx.fillStyle = "#a06a3c";
+    ctx.fill();
+  } else if (npc.hat === "hood") {
+    ctx.beginPath();
+    ctx.arc(0, -49 * s, 12.5 * s, Math.PI * 0.95, Math.PI * 2.05);
+    ctx.lineTo(11 * s, -38 * s);
+    ctx.lineTo(-11 * s, -38 * s);
+    ctx.closePath();
+    ctx.fillStyle = npc.robe;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(1.5 * s, -47.5 * s, 8 * s, 0, Math.PI * 2);
+    ctx.fillStyle = "#eec39a";
+    ctx.fill();
+  } else {
+    ctx.beginPath();
+    ctx.arc(0, -52 * s, 10 * s, Math.PI, 0);
+    ctx.fillStyle = npc.trim || "#33406e";
+    ctx.fill();
+    ctx.fillRect(2 * s, -53.5 * s, 14 * s, 3.4 * s);
+  }
+  // Arm out to a carried lantern, warm halo first.
+  const lx = 24 * s;
+  const ly = -26 * s + Math.sin(time * 2.6 + npc.phase * 4) * 2.4 * s;
+  ctx.strokeStyle = npc.robe;
+  ctx.lineWidth = 6.5 * s;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(9 * s, -38 * s);
+  ctx.lineTo(lx - 3 * s, ly - 8 * s);
+  ctx.stroke();
+  const halo = ctx.createRadialGradient(lx, ly, 0, lx, ly, 26 * s);
+  halo.addColorStop(0, "rgba(255,205,110,0.55)");
+  halo.addColorStop(1, "rgba(255,205,110,0)");
+  ctx.fillStyle = halo;
+  ctx.beginPath();
+  ctx.arc(lx, ly, 26 * s, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#4a3820";
+  ctx.fillRect(lx - 4.6 * s, ly - 8 * s, 9.2 * s, 3 * s);
+  ctx.fillStyle = "#ffd98a";
+  ctx.fillRect(lx - 3.8 * s, ly - 5 * s, 7.6 * s, 9 * s);
+  ctx.fillStyle = "#4a3820";
+  ctx.fillRect(lx - 4.6 * s, ly + 4 * s, 9.2 * s, 2.6 * s);
+  ctx.restore();
+
+  // Name plate for the nearest neighbour; bubble when close enough to talk.
+  if (isSpeaker && p.scale > 0.16) {
+    drawPlaceLabel(ctx, { x: p.x, y: p.y - 74 * s }, npc.name, "#fff2d8");
+    if (p.scale > 0.34 && !state.dialogue) {
+      drawSpeechBubble(ctx, p.x, p.y - 96 * s, npc.line);
+    }
+  }
+}
+
+function drawSpeechBubble(ctx, cx, bottomY, text) {
+  ctx.font = "600 15px Georgia, serif";
+  const maxW = 300;
+  const words = text.split(" ");
+  const lines = [];
+  let line = "";
+  for (const word of words) {
+    const trial = line ? line + " " + word : word;
+    if (ctx.measureText(trial).width > maxW - 28 && line) {
+      lines.push(line);
+      line = word;
+    } else line = trial;
+  }
+  if (line) lines.push(line);
+  const w = Math.min(maxW, Math.max(...lines.map((l) => ctx.measureText(l).width)) + 30);
+  const h = lines.length * 20 + 18;
+  const x = Math.max(10, Math.min(cx - w / 2, ctx.canvas.width - w - 10));
+  const y = bottomY - h;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, 13);
+  ctx.fillStyle = "rgba(255,248,230,0.94)";
+  ctx.fill();
+  ctx.strokeStyle = "rgba(138,90,52,0.65)";
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(cx - 7, y + h - 1);
+  ctx.lineTo(cx + 7, y + h - 1);
+  ctx.lineTo(cx, y + h + 11);
+  ctx.closePath();
+  ctx.fillStyle = "rgba(255,248,230,0.94)";
+  ctx.fill();
+  ctx.fillStyle = "#4a3820";
+  ctx.textAlign = "center";
+  lines.forEach((l, i) => ctx.fillText(l, x + w / 2, y + 26 + i * 20));
 }

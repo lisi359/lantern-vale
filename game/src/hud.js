@@ -26,7 +26,8 @@ export function drawHud(ctx, view, player, state, camera, time) {
   drawTargetMarker(ctx, view, player, state, camera, time);
   drawControlsHint(ctx, view, player);
   if (state.banner && time < state.bannerUntil) drawBanner(ctx, view, state.banner);
-  if (state.hint) drawHint(ctx, view, state.hint);
+  if (state.hint && !state.dialogue) drawHint(ctx, view, state.hint);
+  if (state.dialogue) drawDialogue(ctx, view, state.dialogue);
   if (state.mapOpen) drawFullMap(ctx, view, player, state);
   if (state.won) drawVictory(ctx, view, state);
 }
@@ -316,4 +317,38 @@ function drawVictory(ctx, view, state) {
   const secs = Math.floor(state.elapsed % 60).toString().padStart(2, "0");
   ctx.fillText(`All seven beacons burn. Dawn over the vale in ${mins}:${secs}.`, view.w / 2, view.h * 0.24 + 112);
   ctx.fillText(`Sky shards gathered: ${state.shards}. The vale is yours — ride free.`, view.w / 2, view.h * 0.24 + 146);
+}
+
+// Story dialogue: a card above the controls hint. E / tap DELIVER advances,
+// riding away fast dismisses it — story never locks the wheels.
+function drawDialogue(ctx, view, dialogue) {
+  const w = Math.min(680, view.w - 48);
+  const x = (view.w - w) / 2;
+  ctx.font = "20px Georgia, serif";
+  const words = dialogue.lines[dialogue.index].split(" ");
+  const lines = [];
+  let line = "";
+  for (const word of words) {
+    const trial = line ? line + " " + word : word;
+    if (ctx.measureText(trial).width > w - 56 && line) {
+      lines.push(line);
+      line = word;
+    } else line = trial;
+  }
+  if (line) lines.push(line);
+  const h = 62 + lines.length * 27;
+  const y = view.h - 66 - h;
+  panel(ctx, x, y, w, h, 18);
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#ffd166";
+  ctx.font = "700 19px Georgia, serif";
+  ctx.fillText("✦ " + dialogue.speaker, x + 26, y + 34);
+  ctx.fillStyle = "#f4ecd8";
+  ctx.font = "20px Georgia, serif";
+  lines.forEach((l, i) => ctx.fillText(l, x + 26, y + 66 + i * 27));
+  ctx.textAlign = "right";
+  ctx.fillStyle = "rgba(244,236,216,0.75)";
+  ctx.font = "600 15px Georgia, serif";
+  const last = dialogue.index >= dialogue.lines.length - 1;
+  ctx.fillText(last ? "E / tap ▸ ride on" : "E / tap ▸", x + w - 22, y + h - 16);
 }

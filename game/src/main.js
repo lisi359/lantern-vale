@@ -3,7 +3,7 @@
 // Core loop: pick up a parcel, choose your own route across the vale,
 // deliver it to light a beacon, and watch the Skyring brighten.
 
-import { BEACONS, TOWNS, SHARDS, SCENERY, HOUSES, WORLD, zoneAt } from "./world.js";
+import { BEACONS, TOWNS, SHARDS, SCENERY, HOUSES, VILLAGERS, npcPosition, WORLD, zoneAt } from "./world.js";
 import { ChaseCamera, makeView, bearingTo } from "./projection.js";
 import { drawSky, drawGround, drawWorldObjects } from "./scenery.js";
 import { drawCourier } from "./hero.js";
@@ -41,7 +41,20 @@ const state = {
   won: false,
   phase: "deliver", // deliver -> pickup -> deliver ...
   pickupTown: 0,
+  dialogue: null, // { speaker, lines, index } — story card, E advances
+  dialogueUntil: 0,
 };
+
+// Opening words from Mira of Saltport; the card dismisses itself if the
+// courier just rides, so the first thirty seconds stay about riding.
+function startDialogue(speaker, lines, time) {
+  state.dialogue = { speaker, lines, index: 0 };
+  state.dialogueUntil = time + 14;
+}
+startDialogue("Mira of Saltport", [
+  "Courier! Seven beacons dark, and the ring gone quiet. This parcel wakes the first one.",
+  "Ride any road you like — boost the narrows, glide the lake. E delivers. Go bring us the dawn.",
+], 0);
 
 const camera = new ChaseCamera();
 camera.x = player.x - Math.sin(player.heading) * 265;
@@ -63,7 +76,10 @@ window.addEventListener("keydown", (event) => {
   keys.add(key);
 });
 window.addEventListener("keyup", (event) => keys.delete(event.key.toLowerCase()));
-canvas.addEventListener("pointerdown", () => startAudio());
+canvas.addEventListener("pointerdown", () => {
+  startAudio();
+  if (state.dialogue) interactPressed = true;
+});
 
 function toggleWalk() {
   if (player.mode === "walk") {
@@ -208,6 +224,14 @@ function updateQuest(dt, time) {
     const t = TOWNS[state.pickupTown];
     if (Math.hypot(t.x - player.x, t.z - player.z) < 360) state.hint = `✦ Press E / tap DELIVER to take the parcel in ${t.name}`;
   }
+  const talker = nearestVillager(time);
+  if (talker && !state.hint.startsWith("✦")) {
+    state.hint = `E — talk to ${talker.name}`;
+  }
+  // Story card lets go on its own: timeout, or full-speed riding.
+  if (state.dialogue && (time > state.dialogueUntil || Math.abs(player.speed) > 430)) {
+    state.dialogue = null;
+  }
 
   for (const shard of SHARDS) {
     if (shard.taken) continue;
@@ -223,6 +247,12 @@ function updateQuest(dt, time) {
 
   if (!interactPressed) return;
   interactPressed = false;
+  if (state.dialogue) {
+    state.dialogue.index += 1;
+    state.dialogueUntil = time + 14;
+    if (state.dialogue.index >= state.dialogue.lines.length) state.dialogue = null;
+    return;
+  }
   if (state.phase === "deliver" && state.targetBeacon >= 0) {
     // Any dark beacon counts — free route choice, as promised.
     const hit = BEACONS.findIndex((x, i) => !state.lit[i] && Math.hypot(x.x - player.x, x.z - player.z) < 300);
@@ -241,6 +271,10 @@ function updateQuest(dt, time) {
         state.banner = "✦ The Skyring Answers ✦";
         state.bannerUntil = time + 6;
         playVictory();
+        startDialogue(beacon.keeper, [
+          beacon.litLine,
+          "From Saltport to the farm, every window just lit. The vale is yours, courier — ride free.",
+        ], time);
       } else {
         state.banner = `${beacon.name} lit ✦ ${state.litCount} / 7`;
         state.bannerUntil = time + 3.2;
@@ -252,6 +286,10 @@ function updateQuest(dt, time) {
         state.targetBeacon = next;
         state.target = TOWNS[state.pickupTown];
         state.questText = `Pick up the next parcel in ${TOWNS[state.pickupTown].name} — press E there.`;
+        startDialogue(beacon.keeper, [
+          beacon.litLine,
+          `${TOWNS[state.pickupTown].local} in ${TOWNS[state.pickupTown].name} holds the next parcel. ${state.litCount} of 7 burning.`,
+        ], time);
       }
     } else {
       state.hint = `Ride to ${beacon.name}, then press E to deliver.`;
@@ -267,10 +305,48 @@ function updateQuest(dt, time) {
       state.banner = `Parcel aboard → ${beacon.name}`;
       state.bannerUntil = time + 2.6;
       playPickup();
+      startDialogue(`${town.local} of ${town.name}`, [
+        town.pickupLine,
+        `Take it to ${beacon.name}. Any road you like — the ring is watching.`,
+      ], time);
     } else {
       state.hint = `The parcel waits in ${town.name}. Follow the marker.`;
     }
   }
+  // Nothing to deliver or collect here: E is for talking to neighbours.
+  const npc = state.dialogue ? null : nearestVillager(time);
+  if (npc && state.phase !== "deliver") {
+    startDialogue(npc.name, [npc.line, talkContext(npc)], time);
+  } else if (npc && Math.abs(player.speed) < 90) {
+    startDialogue(npc.name, [npc.line, talkContext(npc)], time);
+  }
+}
+
+function nearestVillager(time) {
+  let best = null;
+  let bestDist = 230;
+  for (const npc of VILLAGERS) {
+    const pos = npcPosition(npc, time);
+    const dist = Math.hypot(pos.x - player.x, pos.z - player.z);
+    if (dist < bestDist) {
+      bestDist = dist;
+      best = npc;
+    }
+  }
+  return best;
+}
+
+function talkContext(npc) {
+  if (state.won) return "Dawn, courier. Actual dawn. We saw it happen.";
+  if (npc.isKeeper) {
+    return state.lit[npc.beacon]
+      ? "This beam has not flickered since you lit it."
+      : "Dark for years, this tower. A parcel would wake it.";
+  }
+  if (state.phase === "pickup" && npc.town === state.pickupTown) {
+    return `${TOWNS[npc.town].local} is holding a parcel for you. Press E by the houses.`;
+  }
+  return `${state.litCount} of 7 beacons burning. The whole vale is counting.`;
 }
 
 function nextDarkBeacon() {
@@ -390,6 +466,7 @@ function stageShot(shot) {
     state.mapOpen = true;
     state.banner = "";
   }
+  state.dialogue = null;
   camera.x = player.x - Math.sin(player.heading) * 300;
   camera.z = player.z - Math.cos(player.heading) * 300;
   camera.heading = player.heading;

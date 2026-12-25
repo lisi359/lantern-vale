@@ -7,23 +7,23 @@ export const WORLD = { minX: -3200, maxX: 3200, minZ: -3200, maxZ: 3200 };
 // time; each lit beacon throws a beam that is visible across the whole map,
 // so the next goal is always pulling at the horizon.
 export const BEACONS = [
-  { id: 0, name: "Saltport Beacon", x: 420, z: 760, hue: "#ffd166" },
-  { id: 1, name: "Canyon Gate Beacon", x: 1750, z: 1500, hue: "#ff9e6d" },
-  { id: 2, name: "Glass Lake Beacon", x: -1500, z: 1350, hue: "#7be0d3" },
-  { id: 3, name: "Crystal Field Beacon", x: -1900, z: -900, hue: "#c39bff" },
-  { id: 4, name: "Dune Sea Beacon", x: 150, z: -2050, hue: "#ffb3c7" },
-  { id: 5, name: "Windmill Beacon", x: 2050, z: -1150, hue: "#a7e08b" },
-  { id: 6, name: "Skyring Beacon", x: 250, z: 2650, hue: "#ffe9a8" },
+  { id: 0, name: "Saltport Beacon", x: 420, z: 760, hue: "#ffd166", keeper: "Keeper Bram", litLine: "First light in years, courier. The ring felt that one." },
+  { id: 1, name: "Canyon Gate Beacon", x: 1750, z: 1500, hue: "#ff9e6d", keeper: "Keeper Sef", litLine: "The narrows will glow tonight. Riders will find the gate again." },
+  { id: 2, name: "Glass Lake Beacon", x: -1500, z: 1350, hue: "#7be0d3", keeper: "Keeper Lume", litLine: "Look — the lake is holding the light like a mirror." },
+  { id: 3, name: "Crystal Field Beacon", x: -1900, z: -900, hue: "#c39bff", keeper: "Keeper Vey", litLine: "Every crystal just answered. Hear them humming?" },
+  { id: 4, name: "Dune Sea Beacon", x: 150, z: -2050, hue: "#ffb3c7", keeper: "Keeper Ora", litLine: "A pink dawn over the dunes. The caravans will sing about you." },
+  { id: 5, name: "Windmill Beacon", x: 2050, z: -1150, hue: "#a7e08b", keeper: "Keeper Hollis", litLine: "The sails are turning toward the light. Nearly there, courier." },
+  { id: 6, name: "Skyring Beacon", x: 250, z: 2650, hue: "#ffe9a8", keeper: "Keeper Aurel", litLine: "Seven beams, one ring. You carried the dawn home." },
 ];
 
 // Settlements where parcels wait. Riding in close shows a hint from a local.
 export const TOWNS = [
-  { name: "Saltport", x: -260, z: 120, roofs: "#c65d3b", hint: "Mira: The first parcel goes north-east, courier. Follow the light road." },
-  { name: "Canyon Camp", x: 1380, z: 980, roofs: "#a8502f", hint: "Tobin: Boost through the narrows, but mind the pillars." },
-  { name: "Lakeside Huts", x: -1180, z: 1050, roofs: "#3f7d8c", hint: "Sella: Glide over the glass lake — the salt slows wheels." },
-  { name: "Crystal Dig", x: -1560, z: -620, roofs: "#6d5aa8", hint: "Old Fen: Shards hum near the beacon. Collect a few on your way." },
-  { name: "Dune Post", x: -180, z: -1720, roofs: "#b8863b", hint: "Pax: The dune sea eats speed. Keep the boost for the climb." },
-  { name: "Windmill Farm", x: 1720, z: -820, roofs: "#7d9b4a", hint: "June: When all seven burn, the Skyring answers." },
+  { name: "Saltport", x: -260, z: 120, roofs: "#c65d3b", local: "Mira", hint: "Mira: The first parcel goes north-east, courier. Follow the light road.", pickupLine: "Salt, letters and one very brave parcel. Mind the canyon wind." },
+  { name: "Canyon Camp", x: 1380, z: 980, roofs: "#a8502f", local: "Tobin", hint: "Tobin: Boost through the narrows, but mind the pillars.", pickupLine: "Packed it tight. Boost the narrows if you dare — pillars bite." },
+  { name: "Lakeside Huts", x: -1180, z: 1050, roofs: "#3f7d8c", local: "Sella", hint: "Sella: Glide over the glass lake — the salt slows wheels.", pickupLine: "Glide the glass lake, courier. Wheels sulk on the salt." },
+  { name: "Crystal Dig", x: -1560, z: -620, roofs: "#6d5aa8", local: "Old Fen", hint: "Old Fen: Shards hum near the beacon. Collect a few on your way.", pickupLine: "Shards hum near the beacon. Pocket a few — they refill your boost." },
+  { name: "Dune Post", x: -180, z: -1720, roofs: "#b8863b", local: "Pax", hint: "Pax: The dune sea eats speed. Keep the boost for the climb.", pickupLine: "Dunes eat speed for breakfast. Save the boost for the climb." },
+  { name: "Windmill Farm", x: 1720, z: -820, roofs: "#7d9b4a", local: "June", hint: "June: When all seven burn, the Skyring answers.", pickupLine: "When all seven burn, the Skyring answers. Nearly there." },
 ];
 
 // The light road: a glowing route the couriers laid between every landmark.
@@ -154,3 +154,81 @@ export function housesFor(town, townIndex) {
 }
 
 export const HOUSES = TOWNS.flatMap((town, i) => housesFor(town, i));
+
+// Villagers: every town is lived in. The named local hands over parcels;
+// neighbours wander a small patch by their doors with a lantern, so a town
+// reads as people waiting for the dawn — not empty houses. Beacon keepers
+// wait at their towers for the courier. Positions are derived from time in
+// scenery.js (npcPosition), so this stays pure data.
+const TOWN_FOLK = [
+  // [name, robe, hat, line] — first entry is the town's named local.
+  [["Mira", "#b5502f", "hood", "Seven dark beacons, one courier. No pressure."],
+   ["Old Tam", "#5b6e8c", "brim", "Salt gets in everything. Even the dawn, probably."],
+   ["Pip", "#3f7d8c", "cap", "When the ring lights up, I get to stay up late!"],
+   ["Sana", "#7d9b4a", "hood", "I packed dried figs for whoever wakes the beacons."]],
+  [["Tobin", "#a8502f", "brim", "Narrows are faster. Pillars are… also faster."],
+   ["Rook", "#6d5aa8", "cap", "Heard your boost echo off the canyon. Show-off."],
+   ["Mabel", "#c98a3b", "hood", "Camp stew's on. Deliver first, eat after."],
+   ["Kit", "#4a7a6e", "cap", "Race you to the gate! …on foot. I meant on foot."]],
+  [["Sella", "#3f7d8c", "hood", "The lake remembers every light it ever held."],
+   ["Bram the Younger", "#5b6e8c", "brim", "Salt crust took my boots. Glide, don't ride."],
+   ["Noor", "#b5502f", "cap", "I count reflections. Yours just went past."],
+   ["Wren", "#8aa655", "hood", "Reeds sing when a beacon wakes. Listen."]],
+  [["Old Fen", "#6d5aa8", "brim", "Crystals hum in B-flat. The beacon will tune them."],
+   ["Vera", "#3f7d8c", "cap", "Dug up a shard shaped like a tiny ring today."],
+   ["Hobb", "#8a5a34", "hood", "Mind the sparkle. It minds you back."],
+   ["Lio", "#c98a3b", "cap", "If the field lights up, my homework excuses die."]],
+  [["Pax", "#b8863b", "hood", "Post goes through. Even when the dunes move."],
+   ["Dune Mother Ash", "#a8502f", "brim", "The sea of sand keeps what it catches, child."],
+   ["Fenwick", "#5b6e8c", "cap", "Boost up the slipface, coast down. Trust me."],
+   ["Suki", "#7d9b4a", "hood", "I buried a lantern here. For luck. Somewhere."]],
+  [["June", "#7d9b4a", "brim", "Sails turn toward light. So do we, lately."],
+   ["Harlan", "#8a5a34", "cap", "Wheat's in. Now we just need a sunrise."],
+   ["Posy", "#c96a8a", "hood", "I tied ribbons on the fence for the courier."],
+   ["Moss", "#4a7a6e", "brim", "Wind says the ring is listening tonight."]],
+];
+
+function buildVillagers() {
+  const rand = seededRandom(31337);
+  const folk = [];
+  TOWNS.forEach((town, ti) => {
+    TOWN_FOLK[ti].forEach(([name, robe, hat, line], fi) => {
+      const angle = rand() * Math.PI * 2;
+      const radius = fi === 0 ? 40 : 90 + rand() * 190;
+      folk.push({
+        name, robe, hat, line,
+        town: ti,
+        isLocal: fi === 0,
+        child: name === "Pip" || name === "Kit" || name === "Lio",
+        homeX: town.x + Math.cos(angle) * radius,
+        homeZ: town.z + Math.sin(angle) * radius,
+        wander: fi === 0 ? 26 : 55 + rand() * 70,
+        phase: rand() * Math.PI * 2,
+        pace: 0.14 + rand() * 0.16,
+      });
+    });
+  });
+  // Keepers stand by their towers, robes dyed to match the beacon hue.
+  BEACONS.forEach((beacon, bi) => {
+    folk.push({
+      name: beacon.keeper, robe: "#33406e", trim: beacon.hue, hat: "hood",
+      line: beacon.litLine, town: -1, beacon: bi, isKeeper: true,
+      child: false,
+      homeX: beacon.x + 95, homeZ: beacon.z + 60,
+      wander: 18, phase: bi * 1.7, pace: 0.1,
+    });
+  });
+  return folk;
+}
+
+export const VILLAGERS = buildVillagers();
+
+// Where a villager stands at a given moment: a slow loop around home.
+export function npcPosition(npc, time) {
+  const a = time * npc.pace + npc.phase;
+  return {
+    x: npc.homeX + Math.sin(a) * npc.wander,
+    z: npc.homeZ + Math.cos(a * 0.83) * npc.wander * 0.72,
+    facing: Math.cos(a) >= 0 ? 1 : -1,
+  };
+}
