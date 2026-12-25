@@ -242,8 +242,10 @@ function housesFor(town, townIndex) {
 
 export const HOUSES = TOWNS.flatMap((town, i) => housesFor(town, i));
 
-// No pillar, tree or rock grows through a house or stands in the road.
-export const SCENERY = RAW_SCENERY.filter((item) =>
+// No pillar, tree or rock grows through a house or stands in the road,
+// and no two props overlap: fences, haystacks and crop patches are wide,
+// so they keep a wider berth from everything else.
+const clearOfHousesAndRoad = RAW_SCENERY.filter((item) =>
   HOUSES.every((h) => Math.hypot(h.x - item.x, h.z - item.z) > 128)
   && ROAD.slice(0, -1).every((a, i) => {
     const b = ROAD[i + 1], dx = b[0] - a[0], dz = b[1] - a[1];
@@ -251,6 +253,17 @@ export const SCENERY = RAW_SCENERY.filter((item) =>
       ((item.x - a[0]) * dx + (item.z - a[1]) * dz) / (dx * dx + dz * dz)));
     return Math.hypot(item.x - (a[0] + dx * t), item.z - (a[1] + dz * t)) > 58;
   }));
+const WIDE_KINDS = new Set(["fence", "haystack", "crop"]);
+export const SCENERY = [];
+for (const item of clearOfHousesAndRoad) {
+  const wide = WIDE_KINDS.has(item.kind);
+  const clash = SCENERY.some((kept) => {
+    const need = wide || WIDE_KINDS.has(kept.kind) ? 165 : 92;
+    const dx = kept.x - item.x, dz = kept.z - item.z;
+    return dx * dx + dz * dz < need * need;
+  });
+  if (!clash) SCENERY.push(item);
+}
 
 // Villagers: every town is lived in. The named local hands over parcels;
 // neighbours wander a small patch by their doors with a lantern, so a town
